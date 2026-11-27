@@ -21,10 +21,12 @@ public interface IMirrorPlatform
     /// <summary>Si se puede elegir entre codificar con la GPU o con el procesador.</summary>
     bool CanChooseEncoder { get; }
 
+    /// <summary>Si puede ampliar el escritorio a la TV, además de duplicarlo.</summary>
+    Task<bool> CanExtendAsync();
+
     /// <summary>Prepara la búsqueda de receptores; se libera al terminarla.</summary>
     IDisposable BeginDiscovery();
 
-    /// <summary>Duplica la pantalla hasta que se cancela o falla.</summary>
-    Task MirrorAsync(AirPlayDevice device, Credentials? credentials, VideoOptions options, NetworkProfile network,
-        MirrorCallbacks callbacks, CancellationToken ct);
+    /// <summary>Duplica la pantalla hasta que se cancela o falla, aplicando los cambios de <paramref name="live"/>.</summary>
+    Task MirrorAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live, MirrorCallbacks callbacks, CancellationToken ct);
 }

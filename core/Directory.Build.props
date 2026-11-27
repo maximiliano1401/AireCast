@@ -1,6 +1,11 @@
 <Project>
   <!-- La versión de AireCast: la usan la app, la consola y los paquetes (ver packaging/). -->
   <PropertyGroup>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
+    <!-- Lo que muestran las propiedades del ejecutable en Windows. -->
+    <Product>AireCast</Product>
+    <Company>maximiliano1401</Company>
+    <Authors>maximiliano1401</Authors>
+    <Copyright>© maximiliano1401. GPL-3.0-or-later</Copyright>
   </PropertyGroup>
 </Project>

@@ -119,9 +119,24 @@ public static partial class ScreenCapture
     public static string PortalTokenFile =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AireCast", "screencast-token");
 
-    /// <exception cref="PlatformNotSupportedException">Este sistema no tiene captura.</exception>
+    /// <summary>El permiso del monitor virtual de la pantalla ampliada, aparte: no sirve para otra fuente.</summary>
+    public static string VirtualMonitorTokenFile => PortalTokenFile + "-virtual";
+
+    /// <summary>Si este sistema puede ampliar el escritorio a la TV: por ahora, Linux con Wayland y un portal reciente.</summary>
+    public static async Task<bool> CanExtendAsync() =>
+        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland"
+            && await PortalScreenSource.SupportsVirtualMonitorAsync();
+
+    /// <exception cref="PlatformNotSupportedException">Este sistema no tiene captura, o no puede ampliar.</exception>
     public static IScreenSource Create(VideoOptions options)
     {
+        if (options.Extend)
+        {
+            if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") != "wayland")
+                throw new PlatformNotSupportedException("La pantalla ampliada solo está disponible en Linux con Wayland");
+            VideoOptions sized = options.Width is null ? options with { Width = 1920, Height = 1080 } : options;
+            return new PortalScreenSource(sized, VirtualMonitorTokenFile, virtualMonitor: true);
+        }
         string rate = options.Fps.ToString(CultureInfo.InvariantCulture);
         if (OperatingSystem.IsWindows())
             return new WindowsScreenSource(options);

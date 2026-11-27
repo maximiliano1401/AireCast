@@ -83,6 +83,8 @@ Version: $VERSION
 Release: 1
 Summary: $SUMMARY
 License: GPL-3.0-or-later
+Vendor: maximiliano1401
+Packager: maximiliano1401 <bmdp149@hotmail.com>
 URL: https://github.com/maximiliano1401/AireCast
 AutoReqProv: no
 Recommends: /usr/bin/ffmpeg

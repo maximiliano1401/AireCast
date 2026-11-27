@@ -8,13 +8,14 @@ using AireCast.Core.Pairing;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Hardware.Display;
 using Android.Media.Projection;
 using Android.OS;
 
 namespace AireCast.Android;
 
 /// <summary>Un duplicado pedido por la interfaz: lo recoge el servicio, y <paramref name="Finished"/> avisa de cómo acabó.</summary>
-public sealed record MirrorRequest(AirPlayDevice Device, Credentials? Credentials, VideoOptions Options, NetworkProfile Network,
+public sealed record MirrorRequest(AirPlayDevice Device, Credentials? Credentials, LiveMirror Live,
     MirrorCallbacks Callbacks, TaskCompletionSource Finished);
 
 /// <summary>
@@ -25,7 +26,7 @@ public sealed record MirrorRequest(AirPlayDevice Device, Credentials? Credential
 public sealed class MirrorService : Service
 {
     public const string ResultData = "resultData";
-    public const string ActionStop = "com.max.airecast.STOP";
+    public const string ActionStop = "io.github.maximiliano1401.airecast.STOP";
 
     private const string Channel = "airecast";
     private const int NotificationId = 1;
@@ -106,33 +107,98 @@ public sealed class MirrorService : Service
         StopSelf();
     }
 
+    /// <summary>
+    /// Duplica aplicando los cambios de la interfaz. La captura (MediaProjection) dura todo el duplicado:
+    /// desde Android 14 solo se puede crear una pantalla virtual por permiso, así que un cambio de imagen
+    /// cambia su tamaño y su codificador, y un cambio de red reconecta sin volver a pedir permiso.
+    /// </summary>
     private async Task MirrorAsync(MirrorRequest request, MediaProjection projection, CancellationToken ct)
     {
+        VirtualDisplay? display = null;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var (network, networkChanged) = request.Live.CurrentNetwork();
+                using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct, networkChanged);
+                try
+                {
+                    display = await ConnectionAsync(request, projection, display, network, connection.Token);
+                }
+                catch (System.OperationCanceledException) when (connection.IsCancellationRequested)
+                {
+                }
+                if (!ct.IsCancellationRequested)
+                    Report(request, "Reconectando para aplicar la red elegida…");
+            }
+            ct.ThrowIfCancellationRequested();
+        }
+        finally
+        {
+            display?.Release();
+        }
+    }
+
+    /// <summary>Una conexión con la TV. Devuelve la pantalla virtual para reutilizarla al reconectar.</summary>
+    private async Task<VirtualDisplay?> ConnectionAsync(MirrorRequest request, MediaProjection projection, VirtualDisplay? display,
+        NetworkProfile network, CancellationToken ct)
+    {
         AirPlayDevice device = request.Device;
-        VideoOptions options = request.Options;
         using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
         var client = new AirPlayClient(connection) { AskCode = request.Callbacks.AskCode };
         await client.AuthenticateAsync(device, request.Credentials, ct);
 
         var pcm = new PcmBuffer();
-        await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: request.Network, ct: ct);
+        await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
         using SystemAudioRecorder? audio = session.HasAudio ? new SystemAudioRecorder(projection, pcm, ct) : null;
         int density = (int)Resources!.DisplayMetrics!.DensityDpi;
-        using var encoder = new ScreenEncoder(projection, options.Width!.Value, options.Height!.Value, density, options.Fps,
-            (int)(options.MaxBitrate * 1_000_000), session, ct);
-        request.Callbacks.Started?.Invoke();
-
-        long lastFrames = 0, lastBytes = 0;
-        while (!ct.IsCancellationRequested && encoder.Failure is null)
+        var (options, videoChanged) = request.Live.CurrentVideo();
+        while (true)
         {
-            await Task.Delay(TimeSpan.FromSeconds(StatsSeconds), ct).ContinueWith(_ => { }, CancellationToken.None);
-            Report(request, $"vídeo {(encoder.Frames - lastFrames) / (double)StatsSeconds:F1} fps; audio {((audio?.Bytes ?? 0) - lastBytes) / StatsSeconds} B/s; reenviados {session.ResentAudioPackets}");
-            lastFrames = encoder.Frames;
-            lastBytes = audio?.Bytes ?? 0;
+            using var video = CancellationTokenSource.CreateLinkedTokenSource(ct, videoChanged);
+            int width = options.Width ?? 1280, height = options.Height ?? 720;
+            using var encoder = new ScreenEncoder(width, height, options.Fps, (int)(options.MaxBitrate * 1_000_000), session, video.Token);
+            try
+            {
+                if (display is null)
+                {
+                    display = projection.CreateVirtualDisplay("AireCast", width, height, density,
+                        (global::Android.Views.DisplayFlags)VirtualDisplayFlags.AutoMirror, encoder.InputSurface, null, null)!;
+                }
+                else
+                {
+                    display.Resize(width, height, density);
+                    display.Surface = encoder.InputSurface;
+                }
+                request.Callbacks.Started?.Invoke();
+                Report(request, $"Duplicando en «{device.Name}» a {width}x{height}, {options.Fps} fps");
+
+                long lastFrames = 0, lastBytes = 0;
+                while (!video.IsCancellationRequested && encoder.Failure is null)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(StatsSeconds), video.Token).ContinueWith(_ => { }, CancellationToken.None);
+                    if (video.IsCancellationRequested)
+                        break;
+                    Report(request, $"vídeo {(encoder.Frames - lastFrames) / (double)StatsSeconds:F1} fps; audio {((audio?.Bytes ?? 0) - lastBytes) / StatsSeconds} B/s; reenviados {session.ResentAudioPackets}");
+                    lastFrames = encoder.Frames;
+                    lastBytes = audio?.Bytes ?? 0;
+                }
+            }
+            finally
+            {
+                // La pantalla virtual no debe seguir dibujando en la superficie de un codificador liberado.
+                if (display is not null)
+                    display.Surface = null;
+            }
+            if (encoder.Failure is { } failure)
+                throw new IOException(failure.Message);
+            if (ct.IsCancellationRequested)
+                return display;
+
+            request.Callbacks.Applying?.Invoke();
+            Report(request, "Aplicando los cambios de imagen…");
+            (options, videoChanged) = request.Live.CurrentVideo();
         }
-        if (encoder.Failure is { } failure)
-            throw new IOException(failure.Message);
-        ct.ThrowIfCancellationRequested();
     }
 
     private static void Report(MirrorRequest request, string text)

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- El fondo de la app, para que no se vea un destello blanco al abrirla. -->
-  <style name="AireCastTheme" parent="@style/Theme.AppCompat.NoActionBar">
+  <!-- El fondo de la app, para que no se vea un destello al abrirla. Sigue el tema del sistema:
+       este es el claro; el oscuro está en values-night. -->
+  <style name="AireCastTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
     <item name="android:windowBackground">@color/background</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
   </style>
-  <color name="background">#070B14</color>
+  <color name="background">#F2F2F7</color>
 </resources>

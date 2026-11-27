@@ -15,8 +15,11 @@ public sealed record MirrorCallbacks
     /// <summary>Mensajes para el registro.</summary>
     public Action<string>? Log { get; init; }
 
-    /// <summary>Se llama cuando el duplicado ya está enviando vídeo.</summary>
+    /// <summary>Se llama cuando el duplicado ya está enviando vídeo, también tras aplicar cambios.</summary>
     public Action? Started { get; init; }
+
+    /// <summary>Se llama al empezar a aplicar un cambio de imagen, sin cortar la conexión.</summary>
+    public Action? Applying { get; init; }
 }
 
 /// <summary>Un duplicado completo: captura, conexión, sesión, audio y codificación. Lo usan la consola y la app.</summary>
@@ -28,34 +31,97 @@ public static class MirrorController
     /// </summary>
     /// <exception cref="IOException">Falló la red, la TV o el codificador.</exception>
     /// <exception cref="PairingException">La TV rechazó las credenciales.</exception>
-    public static async Task<long> RunAsync(AirPlayDevice device, Credentials? credentials, IScreenSource source, string ffmpeg,
-        MirrorCallbacks callbacks, bool withAudio = true, NetworkProfile? network = null, CancellationToken ct = default)
+    public static Task<long> RunAsync(AirPlayDevice device, Credentials? credentials, IScreenSource source, string ffmpeg,
+        MirrorCallbacks callbacks, bool withAudio = true, NetworkProfile? network = null, CancellationToken ct = default) =>
+        RunAsync(device, credentials, new LiveMirror(source.Options, network ?? NetworkProfile.Normal), _ => source, ffmpeg,
+            callbacks, withAudio, ct);
+
+    /// <summary>
+    /// Duplica hasta que se cancela, aplicando los cambios de <paramref name="live"/> sobre la marcha: una
+    /// imagen nueva reinicia la captura sin cortar la conexión; una red nueva reconecta.
+    /// </summary>
+    /// <exception cref="IOException">Falló la red, la TV o el codificador.</exception>
+    /// <exception cref="PairingException">La TV rechazó las credenciales.</exception>
+    public static async Task<long> RunAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live,
+        Func<VideoOptions, IScreenSource> createSource, string ffmpeg, MirrorCallbacks callbacks, bool withAudio = true,
+        CancellationToken ct = default)
     {
-        if (!device.UsesHomeKit && !source.Options.FitsLegacyReceiver)
-            throw new ArgumentException("Este Apple TV admite hasta 1080p: elige 720p o 1080p");
-
-        // Primero la captura: en Wayland el escritorio puede pedir permiso, y la TV no debe esperar.
-        await source.OpenAsync(ct);
-
-        using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
-        var client = new AirPlayClient(connection) { AskCode = callbacks.AskCode };
-        await client.AuthenticateAsync(device, credentials, ct);
-
-        LinuxAudioCap.RestoreLeftovers();
-        PcmBuffer? pcm = withAudio ? new PcmBuffer() : null;
-        await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
-        await using AudioCapture? capture = await StartAudioAsync(session, pcm, callbacks, ct);
-        if (network is { AudioMarginMs: > 0 })
-            callbacks.Log?.Invoke(DescribeNetwork(device, session));
-
-        System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
-        callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
-        callbacks.Started?.Invoke();
-        long frames = await VideoEncoder.RunAsync(encoder, session,
-            sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, ct);
-        if (session.ResentAudioPackets > 0)
-            callbacks.Log?.Invoke($"Paquetes de audio reenviados: {session.ResentAudioPackets}");
+        long frames = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            var (network, networkChanged) = live.CurrentNetwork();
+            using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct, networkChanged);
+            frames += await RunConnectionAsync(device, credentials, live, network, createSource, ffmpeg, callbacks, withAudio, connection.Token);
+            if (!ct.IsCancellationRequested)
+                callbacks.Log?.Invoke("Reconectando para aplicar la red elegida…");
+        }
         return frames;
+    }
+
+    /// <summary>Una conexión con la TV: se cierra al cancelarse, por ejemplo porque cambió la red.</summary>
+    private static async Task<long> RunConnectionAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live,
+        NetworkProfile network, Func<VideoOptions, IScreenSource> createSource, string ffmpeg, MirrorCallbacks callbacks,
+        bool withAudio, CancellationToken ct)
+    {
+        var (options, videoChanged) = live.CurrentVideo();
+        IScreenSource source = OpenableSource(device, options, createSource);
+        long frames = 0;
+        try
+        {
+            // Primero la captura: en Wayland el escritorio puede pedir permiso, y la TV no debe esperar.
+            await source.OpenAsync(ct);
+
+            using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
+            var client = new AirPlayClient(connection) { AskCode = callbacks.AskCode };
+            await client.AuthenticateAsync(device, credentials, ct);
+
+            LinuxAudioCap.RestoreLeftovers();
+            PcmBuffer? pcm = withAudio ? new PcmBuffer() : null;
+            await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
+            await using AudioCapture? capture = await StartAudioAsync(session, pcm, callbacks, ct);
+            if (network is { AudioMarginMs: > 0 })
+                callbacks.Log?.Invoke(DescribeNetwork(device, session));
+
+            while (true)
+            {
+                using var video = CancellationTokenSource.CreateLinkedTokenSource(ct, videoChanged);
+                System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
+                callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
+                callbacks.Started?.Invoke();
+                frames += await VideoEncoder.RunAsync(encoder, session,
+                    sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
+                if (ct.IsCancellationRequested)
+                    break;
+
+                // Cambió la imagen: otra captura y otro codificador, con la misma conexión. La TV recibe
+                // la configuración del códec nueva antes del primer fotograma.
+                callbacks.Applying?.Invoke();
+                callbacks.Log?.Invoke("Aplicando los cambios de imagen…");
+                (options, videoChanged) = live.CurrentVideo();
+                await source.DisposeAsync();
+                source = OpenableSource(device, options, createSource);
+                await source.OpenAsync(ct);
+            }
+            if (session.ResentAudioPackets > 0)
+                callbacks.Log?.Invoke($"Paquetes de audio reenviados: {session.ResentAudioPackets}");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Detenido o reconectando: se cierra la sesión con normalidad.
+        }
+        finally
+        {
+            await source.DisposeAsync();
+        }
+        return frames;
+    }
+
+    /// <exception cref="ArgumentException">Un Apple TV antiguo no admite esa resolución.</exception>
+    private static IScreenSource OpenableSource(AirPlayDevice device, VideoOptions options, Func<VideoOptions, IScreenSource> createSource)
+    {
+        if (!device.UsesHomeKit && !options.FitsLegacyReceiver && !options.Extend)
+            throw new ArgumentException("Este Apple TV admite hasta 1080p: elige 720p o 1080p");
+        return createSource(options);
     }
 
     /// <summary>Lo que hizo el perfil «inestable» en esta sesión, para el registro.</summary>

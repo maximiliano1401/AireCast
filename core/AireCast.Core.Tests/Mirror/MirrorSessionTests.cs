@@ -8,6 +8,8 @@ using static AireCast.Core.Tests.PyatvVectors;
 
 namespace AireCast.Core.Tests.Mirror;
 
+// Las sesiones usan los puertos UDP fijos de AireCast: dos a la vez chocarían.
+[Collection(FakeReceiver.Collection)]
 public class MirrorSessionTests
 {
     private static async Task<(AirPlayConnection Connection, AirPlayClient Client)> ConnectAsync(FakeReceiver receiver)

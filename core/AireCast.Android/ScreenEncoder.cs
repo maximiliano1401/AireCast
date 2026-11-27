@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using AireCast.Core.Mirror;
-using Android.Hardware.Display;
 using Android.Media;
-using Android.Media.Projection;
 using Java.Nio;
 
 namespace AireCast.Android;
@@ -18,12 +16,12 @@ public sealed class ScreenEncoder : IDisposable
     private const int DequeueTimeoutUs = 100_000;
 
     private readonly MediaCodec _codec;
-    private readonly VirtualDisplay _display;
     private readonly IVideoSink _sink;
     private readonly CancellationToken _ct;
     private readonly Thread _thread;
 
-    public ScreenEncoder(MediaProjection projection, int width, int height, int density, int fps, int bitrate, IVideoSink sink, CancellationToken ct)
+    /// <summary>Codifica lo que se dibuje en <see cref="InputSurface"/>: la pantalla virtual de la captura.</summary>
+    public ScreenEncoder(int width, int height, int fps, int bitrate, IVideoSink sink, CancellationToken ct)
     {
         _sink = sink;
         _ct = ct;
@@ -38,12 +36,13 @@ public sealed class ScreenEncoder : IDisposable
 
         _codec = MediaCodec.CreateEncoderByType(Mime);
         _codec.Configure(format, null, null, MediaCodecConfigFlags.Encode);
-        var surface = _codec.CreateInputSurface();
+        InputSurface = _codec.CreateInputSurface();
         _codec.Start();
-        _display = projection.CreateVirtualDisplay("AireCast", width, height, density, (global::Android.Views.DisplayFlags)VirtualDisplayFlags.AutoMirror, surface, null, null)!;
         _thread = new Thread(Loop) { IsBackground = true, Name = "AireCast-Video" };
         _thread.Start();
     }
+
+    public global::Android.Views.Surface InputSurface { get; }
 
     public long Frames { get; private set; }
 
@@ -98,8 +97,8 @@ public sealed class ScreenEncoder : IDisposable
     public void Dispose()
     {
         _thread.Join(TimeSpan.FromSeconds(1));
-        _display.Release();
         _codec.Stop();
         _codec.Release();
+        InputSurface.Release();
     }
 }

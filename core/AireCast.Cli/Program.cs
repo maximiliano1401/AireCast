@@ -35,8 +35,8 @@ static int Usage()
     Console.Error.WriteLine("Uso: airecast discover [segundos]");
     Console.Error.WriteLine("     airecast verify <nombre, id o dirección>");
     Console.Error.WriteLine("     airecast pair <nombre, id o dirección>");
-    Console.Error.WriteLine("     airecast capture [--seconds 5] [--resolution 1080p] [--fps 30] [--source screen|test] [--encoder auto|software] [--ffmpeg ruta]");
-    Console.Error.WriteLine("     airecast mirror <nombre, id o dirección> [--resolution 1080p] [--fps 30] [--source screen|test] [--encoder auto|software] [--ffmpeg ruta] [--no-audio] [--network normal|unstable]");
+    Console.Error.WriteLine("     airecast capture [--seconds 5] [--resolution 1080p] [--fps 30] [--source screen|test] [--encoder auto|software] [--extend] [--ffmpeg ruta]");
+    Console.Error.WriteLine("     airecast mirror <nombre, id o dirección> [--resolution 1080p] [--fps 30] [--source screen|test] [--encoder auto|software] [--extend] [--ffmpeg ruta] [--no-audio] [--network normal|unstable]");
     return 2;
 }
 
@@ -97,7 +97,7 @@ static string Option(string[] args, string name, string fallback)
 static IScreenSource Source(string[] args)
 {
     VideoOptions options = VideoOptions.Create(Option(args, "--resolution", "1080p"), int.Parse(Option(args, "--fps", "30"), CultureInfo.InvariantCulture))
-        with { UseHardware = Option(args, "--encoder", "auto") != "software" };
+        with { UseHardware = Option(args, "--encoder", "auto") != "software", Extend = args.Contains("--extend") };
     return Option(args, "--source", "screen") == "test" ? ScreenCapture.TestPattern(options) : ScreenCapture.Create(options);
 }
 

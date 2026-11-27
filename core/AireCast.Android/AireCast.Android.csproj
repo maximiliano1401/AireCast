@@ -6,8 +6,8 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationId>com.max.airecast</ApplicationId>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationId>io.github.maximiliano1401.airecast</ApplicationId>
+    <ApplicationVersion>3</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>

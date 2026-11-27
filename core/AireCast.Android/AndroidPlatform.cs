@@ -27,15 +27,16 @@ internal sealed class AndroidPlatform(Context context) : IMirrorPlatform
         return new Released(multicast.Release);
     }
 
-    public async Task MirrorAsync(AirPlayDevice device, Credentials? credentials, VideoOptions options, NetworkProfile network,
-        MirrorCallbacks callbacks, CancellationToken ct)
+    public Task<bool> CanExtendAsync() => Task.FromResult(false); // Android no permite ampliar a otra pantalla
+
+    public async Task MirrorAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live, MirrorCallbacks callbacks, CancellationToken ct)
     {
         MainActivity activity = MainActivity.Current ?? throw new IOException("La app no está en pantalla.");
         Intent capture = await activity.RequestCaptureAsync();
         ct.ThrowIfCancellationRequested();
 
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        MirrorService.Request = new MirrorRequest(device, credentials, options, network, callbacks, finished);
+        MirrorService.Request = new MirrorRequest(device, credentials, live, callbacks, finished);
         var start = new Intent(context, typeof(MirrorService));
         start.PutExtra(MirrorService.ResultData, capture);
         context.StartForegroundService(start);

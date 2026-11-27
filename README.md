@@ -25,7 +25,7 @@ Si no aparecen dispositivos, revisa el [cortafuegos](docs/TECNICO.md#cortafuegos
 1. Abre AireCast y elige tu TV. Si pide PIN, escribe el que muestra.
 2. Pulsa **Compartir pantalla**.
 
-La resolución, los fotogramas por segundo y la codificación con la GPU están en **Ajustes** (el engranaje).
+La resolución, los fotogramas por segundo, la red y la codificación con la GPU están en **Ajustes** (el engranaje), y se pueden cambiar mientras transmites. En Linux con Wayland también puedes elegir **Ampliar**, para usar la TV como un segundo monitor.
 
 ## Desarrollar
 

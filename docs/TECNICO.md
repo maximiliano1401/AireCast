@@ -75,3 +75,11 @@ Al compartir, AireCast prueba los codificadores por hardware de FFmpeg y usa el 
 En Linux, el FFmpeg incluido en los paquetes es estático y no accede a la GPU: hace falta un `ffmpeg` del sistema y el driver VAAPI. En Fedora con gráfica AMD, ese driver es `mesa-va-drivers-freeworld`, de RPM Fusion.
 
 El hardware gasta menos CPU pero más red que x264: su bitrate medio es el 60 % del tope.
+
+## Cambios en plena transmisión
+
+Los ajustes se pueden cambiar mientras se transmite. La resolución, los fps, la GPU y el modo (duplicar o ampliar) se aplican reiniciando solo la captura y el codificador: la conexión con la TV sigue abierta y recibe la configuración nueva del códec. La red se negocia al conectar, así que cambiarla reconecta automáticamente. En Android, la captura del sistema se conserva: un cambio de imagen redimensiona su pantalla virtual y una reconexión no vuelve a pedir permiso.
+
+## Pantalla ampliada
+
+Con **Ampliar**, la TV funciona como un monitor más del escritorio en lugar de una copia. Por ahora solo está disponible en Linux con Wayland, cuando el portal de captura puede crear monitores virtuales (GNOME y KDE recientes); en los demás sistemas la opción no aparece. El monitor virtual se crea con la resolución elegida (1080p si es «Nativa»). Su permiso no se recuerda, porque restaurarlo en GNOME deja a PipeWire sin flujo, así que el escritorio puede volver a preguntar.

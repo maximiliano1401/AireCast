@@ -69,6 +69,9 @@ public partial class MainView : UserControl
     private CancellationTokenSource? _mirror;
     private Task? _mirrorTask;
     private TaskCompletionSource<string>? _code;
+    private LiveMirror? _live;
+    private DeviceRow? _mirrorRow;
+    private bool _canExtend;
     private bool _askingPassword;
     private bool _loadingSettings;
 
@@ -79,6 +82,7 @@ public partial class MainView : UserControl
         ShareNote.IsVisible = _platform.ShareNote is not null;
         LoadSettings();
         Loaded += async (_, _) => await ScanAsync();
+        Loaded += async (_, _) => ModeRow.IsVisible = _canExtend = await _platform.CanExtendAsync();
         // Android da el área segura antes de conocer la escala de la pantalla, y no avisa cuando la corrige.
         SizeChanged += (_, _) => UpdateSafeArea();
     }
@@ -170,6 +174,8 @@ public partial class MainView : UserControl
         NetworkBox.SelectedItem = NetworkNames[settings.Network];
         HardwareRow.IsVisible = _platform.CanChooseEncoder;
         HardwareSwitch.IsChecked = settings.Hardware;
+        ExtendModeButton.IsChecked = settings.Extend;
+        MirrorModeButton.IsChecked = !settings.Extend;
         UpdateNetwork(null);
         _loadingSettings = false;
     }
@@ -214,13 +220,32 @@ public partial class MainView : UserControl
 
     private void OnHardwareChanged(object? sender, RoutedEventArgs e) => SaveSettings();
 
+    private bool ExtendMode => _canExtend && ExtendModeButton.IsChecked == true;
+
+    /// <summary>Cada botón de modo avisa al marcarse y al desmarcarse: basta con el que se marca.</summary>
+    private void OnModeChanged(object? sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { IsChecked: true })
+            SaveSettings();
+    }
+
+    /// <summary>La imagen elegida para esa TV. Un Apple TV antiguo se queda en 1080p como mucho.</summary>
+    private VideoOptions VideoFor(DeviceRow row)
+    {
+        string resolution = row.Device.UsesHomeKit || VideoOptions.LegacyResolutions.Contains(SelectedResolution) ? SelectedResolution : "1080p";
+        return VideoOptions.Create(resolution, SelectedFps) with { UseHardware = UseHardware, Extend = ExtendMode };
+    }
+
+    private NetworkProfile NetworkFor(DeviceRow row) => row.Device.UsesHomeKit ? NetworkProfile.Parse(SelectedNetwork) : NetworkProfile.Normal;
+
     private void SaveSettings()
     {
         if (_loadingSettings || ResolutionBox.SelectedItem is null || FpsBox.SelectedItem is null || NetworkBox.SelectedItem is null)
             return;
-        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware).Save();
-        if (Mirroring)
-            SetStatus("Los cambios se aplicarán la próxima vez que compartas la pantalla.");
+        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, ExtendModeButton.IsChecked == true).Save();
+        // En plena transmisión se aplican ya: la imagen sin cortar, la red reconectando.
+        if (Mirroring && _live is not null && _mirrorRow is not null)
+            _live.Update(VideoFor(_mirrorRow), NetworkFor(_mirrorRow));
     }
 
     private void SetStatus(string text) => StatusText.Text = text;
@@ -407,17 +432,17 @@ public partial class MainView : UserControl
             return;
         }
 
-        VideoOptions options = VideoOptions.Create(SelectedResolution, SelectedFps) with { UseHardware = UseHardware };
-        NetworkProfile network = row.Device.UsesHomeKit ? NetworkProfile.Parse(SelectedNetwork) : NetworkProfile.Normal;
+        _live = new LiveMirror(VideoFor(row), NetworkFor(row));
+        _mirrorRow = row;
         ShareButton.IsEnabled = false;
         NowPlaying.IsVisible = true;
         NowPlayingTarget.Text = $"Conectando con {row.Name}…";
         SetStatus("");
         _mirror = new CancellationTokenSource();
-        _mirrorTask = RunMirrorAsync(row, credentials, options, network, _mirror);
+        _mirrorTask = RunMirrorAsync(row, credentials, _live, _mirror);
     }
 
-    private async Task RunMirrorAsync(DeviceRow row, Credentials? credentials, VideoOptions options, NetworkProfile network, CancellationTokenSource stop)
+    private async Task RunMirrorAsync(DeviceRow row, Credentials? credentials, LiveMirror live, CancellationTokenSource stop)
     {
         string result;
         try
@@ -426,9 +451,11 @@ public partial class MainView : UserControl
             {
                 AskCode = AskCodeAsync,
                 Log = LogFromAnyThread,
-                Started = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Compartiendo en {row.Name}"),
+                Started = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text =
+                    live.CurrentVideo().Options.Extend ? $"Pantalla ampliada en {row.Name}" : $"Compartiendo en {row.Name}"),
+                Applying = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Aplicando cambios en {row.Name}…"),
             };
-            await Task.Run(() => _platform.MirrorAsync(row.Device, credentials, options, network, callbacks, stop.Token));
+            await Task.Run(() => _platform.MirrorAsync(row.Device, credentials, live, callbacks, stop.Token));
             result = "La transmisión ha terminado.";
         }
         catch (OperationCanceledException)
@@ -443,6 +470,8 @@ public partial class MainView : UserControl
         }
         CodePanel.IsVisible = false;
         NowPlaying.IsVisible = false;
+        _live = null;
+        _mirrorRow = null;
         ShareButton.IsEnabled = Selected is { Ready: true };
         SetStatus(result);
         stop.Dispose();

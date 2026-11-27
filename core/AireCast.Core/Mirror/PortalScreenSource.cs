@@ -19,12 +19,13 @@ namespace AireCast.Core.Mirror;
 ///
 /// La sesión del portal dura mientras siga abierta su conexión D-Bus.
 /// </summary>
-public sealed class PortalScreenSource(VideoOptions requested, string tokenFile) : IScreenSource
+public sealed class PortalScreenSource(VideoOptions requested, string tokenFile, bool virtualMonitor = false) : IScreenSource
 {
     private const string Destination = "org.freedesktop.portal.Desktop";
     private const string ObjectPath = "/org/freedesktop/portal/desktop";
     private const string ScreenCast = "org.freedesktop.portal.ScreenCast";
     private const uint SourceMonitor = 1;
+    private const uint SourceVirtual = 4; // un monitor nuevo, que el escritorio crea para esta sesión
     private const uint CursorEmbedded = 2; // el cursor va dibujado en la imagen
     private const uint PersistUntilRevoked = 2; // el token sirve hasta que el usuario retire el permiso
     private const uint ResponseCancelled = 1;
@@ -39,7 +40,25 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile)
 
     public VideoOptions Options { get; private set; } = requested;
 
-    public string Name { get; private set; } = "portal de Wayland";
+    public string Name { get; private set; } = virtualMonitor ? "pantalla ampliada" : "portal de Wayland";
+
+    /// <summary>Si el escritorio puede crear un monitor virtual (GNOME y KDE recientes): sin eso no hay pantalla ampliada.</summary>
+    public static async Task<bool> SupportsVirtualMonitorAsync()
+    {
+        if (DBusAddress.Session is not { } address)
+            return false;
+        try
+        {
+            using var connection = new DBusConnection(address);
+            await connection.ConnectAsync();
+            var source = new PortalScreenSource(VideoOptions.Create(), "") { _connection = connection };
+            return (await source.PropertyAsync("AvailableSourceTypes") & SourceVirtual) != 0;
+        }
+        catch (Exception ex) when (ex is DBusConnectionException or DBusErrorReplyException or DBusUnexpectedValueException or IOException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     public async Task OpenAsync(CancellationToken ct)
     {
@@ -52,12 +71,14 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile)
 
         var options = new Dictionary<string, VariantValue>
         {
-            ["types"] = VariantValue.UInt32(SourceMonitor),
+            ["types"] = VariantValue.UInt32(virtualMonitor ? SourceVirtual : SourceMonitor),
             ["multiple"] = VariantValue.Bool(false),
         };
         if ((await PropertyAsync("AvailableCursorModes") & CursorEmbedded) != 0)
             options["cursor_mode"] = VariantValue.UInt32(CursorEmbedded);
-        if (await PropertyAsync("version") >= 4)
+        // El permiso de un monitor virtual no se guarda: en GNOME, al restaurarlo, PipeWire no encuentra
+        // el flujo («target not found»). Así el escritorio puede volver a preguntar.
+        if (!virtualMonitor && await PropertyAsync("version") >= 4)
         {
             options["persist_mode"] = VariantValue.UInt32(PersistUntilRevoked);
             if (LoadToken() is { } token)
@@ -128,7 +149,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile)
             throw new IOException("No se pudo pasar el descriptor de PipeWire a GStreamer");
 
         EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, Options);
-        Name = $"portal de Wayland y {encoder.Name}";
+        Name = $"{(virtualMonitor ? "pantalla ampliada" : "portal de Wayland")} y {encoder.Name}";
         string width = Text(Options.Width!.Value), height = Text(Options.Height!.Value), fps = Text(Options.Fps);
         string format = encoder.PixelFormat == "nv12" ? "NV12" : "I420";
         string caps = $"video/x-raw,format={format},width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1";
@@ -140,6 +161,8 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile)
         [
             "gst-launch-1.0", "-q", "pipewiresrc", $"fd={Text(fd)}", $"path={Text(_node)}", "do-timestamp=true",
             $"keepalive-time={Text(1000 / Options.Fps)}",
+            // El monitor virtual toma el tamaño que se le pida aquí: así sale ya a la medida de la TV.
+            .. virtualMonitor ? ["!", $"video/x-raw,width={width},height={height}"] : Array.Empty<string>(),
             "!", "videoscale", "n-threads=0", "!", "videoconvert", "n-threads=0", "!", "videorate",
             "!", caps, "!", "fdsink", "fd=1", "sync=true", "max-lateness=-1", "qos=false",
         ];

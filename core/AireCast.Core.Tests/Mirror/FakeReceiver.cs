@@ -18,6 +18,9 @@ namespace AireCast.Core.Tests.Mirror;
 /// </summary>
 public sealed class FakeReceiver : IAsyncDisposable
 {
+    /// <summary>Las pruebas con sesiones reales, que no deben ejecutarse a la vez.</summary>
+    public const string Collection = "Sesiones con puertos fijos";
+
     private static readonly byte[] TvSeed = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
     private static readonly byte[] ClientSeed = Enumerable.Range(33, 32).Select(i => (byte)i).ToArray();
     private static readonly byte[] TvId = "tv"u8.ToArray();

@@ -31,6 +31,12 @@ public sealed record VideoOptions(int? Width, int? Height, int Fps)
     /// <summary>Usa el codificador por hardware si este equipo tiene uno. Si no, o si es false, x264.</summary>
     public bool UseHardware { get; init; } = true;
 
+    /// <summary>
+    /// Pantalla ampliada: la TV es un monitor más del escritorio, no una copia. Lo crea el sistema con el
+    /// tamaño de <see cref="Width"/> y <see cref="Height"/>; en nativa, 1080p.
+    /// </summary>
+    public bool Extend { get; init; }
+
     public bool FitsLegacyReceiver => Width is <= 1920 && Height is <= 1080;
 
     /// <exception cref="ArgumentException">Esa resolución o esos fps no existen.</exception>

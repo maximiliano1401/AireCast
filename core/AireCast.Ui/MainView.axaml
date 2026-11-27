@@ -3,16 +3,17 @@
              xmlns:ui="clr-namespace:AireCast.Ui"
              x:Class="AireCast.Ui.MainView"
              x:DataType="ui:MainView"
-             Background="#070B14"
-             Foreground="{StaticResource TextPrimary}">
+             Background="{DynamicResource Background}"
+             Foreground="{DynamicResource TextPrimary}">
   <Panel MaxWidth="560">
 
     <!-- Pantalla principal -->
     <Grid RowDefinitions="Auto,*,Auto" Margin="16,8,16,16">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,14">
-        <Image Source="avares://AireCast.Ui/logo-256.png" Width="30" Height="30" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="AireCast" Classes="title" Margin="10,0" VerticalAlignment="Center" />
-        <Button x:Name="ScanButton" Grid.Column="2" Classes="icon" Click="OnScan" ToolTip.Tip="Buscar">
+      <!-- Título grande con las acciones a la derecha -->
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,0,-6,16">
+        <Image Source="avares://AireCast.Ui/logo-256.png" Width="34" Height="34" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="AireCast" Classes="largeTitle" Margin="10,0" VerticalAlignment="Center" />
+        <Button x:Name="ScanButton" Grid.Column="2" Classes="icon" Click="OnScan" ToolTip.Tip="Buscar televisores">
           <PathIcon Width="22" Height="22" Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
         </Button>
         <Button Grid.Column="3" Classes="icon" Click="OnOpenSettings" ToolTip.Tip="Ajustes">
@@ -21,101 +22,125 @@
       </Grid>
 
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="16">
+        <StackPanel Spacing="20">
           <StackPanel>
             <TextBlock Text="Televisores" Classes="group" />
             <Border Classes="group">
               <StackPanel>
-                <ListBox x:Name="DeviceList" SelectionChanged="OnDeviceSelected"
+                <ListBox x:Name="DeviceList" Classes="devices" SelectionChanged="OnDeviceSelected"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="ui:DeviceRow">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="60">
+                        <Border Classes="tile" Margin="14,0,12,0">
+                          <PathIcon Data="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Margin="0,10">
                           <TextBlock Text="{Binding Name}" Classes="row" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding Details}" FontSize="13" Foreground="{StaticResource TextSecondary}"
-                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Details}" Classes="subhead" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <PathIcon Grid.Column="1" Classes="check" Width="20" Height="20" Margin="10,0,0,0"
-                                  Foreground="{StaticResource Tint}" VerticalAlignment="Center"
+                        <PathIcon Grid.Column="2" Classes="check" Width="20" Height="20" Margin="10,0,16,0"
+                                  Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
                                   Data="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" />
+                        <Border Grid.Column="1" Grid.ColumnSpan="2" Classes="separator" Margin="0" />
                       </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock x:Name="EmptyText" Classes="footnote" TextAlignment="Center" Margin="16,18"
+                <TextBlock x:Name="EmptyText" Classes="footnote" TextAlignment="Center" Margin="20,18"
                            IsVisible="{Binding #EmptyText.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
             </Border>
           </StackPanel>
 
           <Border x:Name="PairPanel" Classes="group" Padding="16" IsVisible="False">
-            <StackPanel Spacing="10">
-              <TextBlock x:Name="PairTitle" Classes="row" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <StackPanel Spacing="12">
+              <TextBlock x:Name="PairTitle" Classes="headline" TextWrapping="Wrap" TextTrimming="None" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBox x:Name="PinBox" MaxLength="4" PlaceholderText="PIN de la TV" HorizontalContentAlignment="Center"
                          TextInputOptions.ContentType="Digits" KeyDown="OnPinKey" />
-                <Button x:Name="PinButton" Grid.Column="1" Classes="primary" MinHeight="48" FontSize="15" Padding="18,0"
-                        Content="Emparejar" Click="OnPair" />
+                <Button x:Name="PinButton" Grid.Column="1" Classes="primary compact" Content="Emparejar" Click="OnPair" />
               </Grid>
             </StackPanel>
           </Border>
 
           <Border x:Name="CodePanel" Classes="group" Padding="16" IsVisible="False">
-            <StackPanel Spacing="10">
+            <StackPanel Spacing="12">
               <TextBlock x:Name="CodeText" Classes="row" TextWrapping="Wrap" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBox x:Name="CodeBox" MaxLength="4" PlaceholderText="Código" HorizontalContentAlignment="Center"
                          TextInputOptions.ContentType="Digits" KeyDown="OnCodeKey" />
-                <Button Grid.Column="1" Classes="primary" MinHeight="48" FontSize="15" Padding="18,0"
-                        Content="Conectar" Click="OnCode" />
+                <Button Grid.Column="1" Classes="primary compact" Content="Conectar" Click="OnCode" />
               </Grid>
             </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
 
-      <StackPanel Grid.Row="2" Spacing="10" Margin="0,12,0,0">
+      <StackPanel Grid.Row="2" Spacing="12" Margin="0,14,0,0">
+        <!-- Duplicar o ampliar: solo donde el sistema puede crear un monitor virtual. Se puede cambiar
+             en plena transmisión. -->
+        <Grid x:Name="ModeRow" ColumnDefinitions="*,*" IsVisible="False">
+          <Border Grid.ColumnSpan="2" Classes="segmentTrack" />
+          <RadioButton x:Name="MirrorModeButton" Classes="segment" GroupName="Mode" Content="Duplicar" IsChecked="True"
+                       IsCheckedChanged="OnModeChanged" />
+          <RadioButton x:Name="ExtendModeButton" Grid.Column="1" Classes="segment" GroupName="Mode" Content="Ampliar"
+                       IsCheckedChanged="OnModeChanged" />
+        </Grid>
+
         <TextBlock x:Name="StatusText" Classes="footnote" Margin="8,0" TextAlignment="Center"
                    IsVisible="{Binding !#NowPlaying.IsVisible}" />
-        <StackPanel x:Name="NowPlaying" Spacing="10" IsVisible="False">
-          <TextBlock x:Name="NowPlayingTarget" Classes="row" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <Button Classes="stop" Content="Detener" Click="OnStop" />
+
+        <!-- Transmisión en curso: a qué TV y el botón para detenerla -->
+        <StackPanel x:Name="NowPlaying" IsVisible="False">
+          <Border Classes="group" Padding="16">
+            <StackPanel Spacing="14">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Classes="tile" Background="{DynamicResource Accent}" Margin="0,0,12,0">
+                  <PathIcon Data="M6,22H18L12,16M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H7V17H3V5H21V17H17V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z" />
+                </Border>
+                <TextBlock x:Name="NowPlayingTarget" Grid.Column="1" Classes="headline"
+                           TextWrapping="Wrap" TextTrimming="None" />
+              </Grid>
+              <Button Classes="stop" Content="Detener" Click="OnStop" />
+            </StackPanel>
+          </Border>
         </StackPanel>
+
         <Button x:Name="ShareButton" Classes="primary" Content="Compartir pantalla" IsEnabled="False" Click="OnShare"
                 IsVisible="{Binding !#NowPlaying.IsVisible}" />
       </StackPanel>
     </Grid>
 
-    <!-- Ajustes -->
-    <Grid x:Name="SettingsPage" RowDefinitions="Auto,*" Margin="16,8,16,16" Background="#070B14" IsVisible="False">
-      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
-        <TextBlock Text="Ajustes" Classes="title" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Classes="icon" Click="OnCloseSettings" ToolTip.Tip="Cerrar">
-          <PathIcon Width="20" Height="20" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
-        </Button>
+    <!-- Ajustes: una hoja encima de la pantalla principal -->
+    <Grid x:Name="SettingsPage" Classes="sheet" RowDefinitions="Auto,*" Background="{DynamicResource Background}"
+          IsVisible="False">
+      <Grid Classes="navBar" ColumnDefinitions="*,Auto,*">
+        <TextBlock Grid.Column="1" Text="Ajustes" Classes="headline" />
+        <Button Grid.Column="2" Classes="text" HorizontalAlignment="Right" Content="Listo" Click="OnCloseSettings"
+                ToolTip.Tip="Cerrar los ajustes" />
       </Grid>
 
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="22">
+        <StackPanel Spacing="28" Margin="16,12,16,24">
           <StackPanel>
             <TextBlock Text="Vídeo" Classes="group" />
             <Border Classes="group">
               <StackPanel>
-                <Grid ColumnDefinitions="*,Auto" Margin="16,0,4,0">
-                  <TextBlock Text="Resolución" Classes="row" />
-                  <ComboBox x:Name="ResolutionBox" Grid.Column="1" Classes="row" SelectionChanged="OnSettingChanged" />
+                <Grid>
+                  <ComboBox x:Name="ResolutionBox" Classes="row" SelectionChanged="OnSettingChanged" />
+                  <TextBlock Text="Resolución" Classes="label" />
+                  <Border Classes="separator" />
                 </Grid>
-                <Border Classes="separator" />
-                <Grid ColumnDefinitions="*,Auto" Margin="16,0,4,0">
-                  <TextBlock Text="Fotogramas por segundo" Classes="row" TextTrimming="CharacterEllipsis" />
-                  <ComboBox x:Name="FpsBox" Grid.Column="1" Classes="row" SelectionChanged="OnSettingChanged" />
+                <Grid>
+                  <ComboBox x:Name="FpsBox" Classes="row" SelectionChanged="OnSettingChanged" />
+                  <TextBlock Text="Fotogramas por segundo" Classes="label" />
                 </Grid>
                 <StackPanel x:Name="HardwareRow">
-                  <Border Classes="separator" />
-                  <Grid ColumnDefinitions="*,Auto" Margin="16,0,12,0" MinHeight="48">
-                    <TextBlock Text="Codificar con la GPU" Classes="row" />
-                    <ToggleSwitch x:Name="HardwareSwitch" Grid.Column="1" OnContent="" OffContent=""
+                  <Border Classes="separator" VerticalAlignment="Top" />
+                  <Grid ColumnDefinitions="*,Auto" Margin="16,0,10,0" MinHeight="48">
+                    <TextBlock Text="Codificar con la GPU" Classes="row" TextTrimming="CharacterEllipsis" />
+                    <ToggleSwitch x:Name="HardwareSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                                   IsCheckedChanged="OnHardwareChanged" VerticalAlignment="Center" />
                   </Grid>
                 </StackPanel>
@@ -128,9 +153,9 @@
           <StackPanel>
             <TextBlock Text="Red" Classes="group" />
             <Border Classes="group">
-              <Grid ColumnDefinitions="*,Auto" Margin="16,0,4,0">
-                <TextBlock Text="Calidad de la red" Classes="row" />
-                <ComboBox x:Name="NetworkBox" Grid.Column="1" Classes="row" SelectionChanged="OnSettingChanged" />
+              <Grid>
+                <ComboBox x:Name="NetworkBox" Classes="row" SelectionChanged="OnSettingChanged" />
+                <TextBlock Text="Calidad de la red" Classes="label" />
               </Grid>
             </Border>
             <TextBlock x:Name="NetworkHint" Classes="footnote" />
@@ -141,8 +166,8 @@
             <Border Classes="group">
               <Button Classes="row" Click="OnOpenLog">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="Registro técnico" Classes="row" Foreground="{StaticResource TextPrimary}" />
-                  <PathIcon Grid.Column="1" Width="18" Height="18" Foreground="{StaticResource TextSecondary}"
+                  <TextBlock Text="Registro técnico" Classes="row" />
+                  <PathIcon Grid.Column="1" Width="18" Height="18" Foreground="{DynamicResource TextTertiary}"
                             Data="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
                 </Grid>
               </Button>
@@ -152,15 +177,21 @@
       </ScrollViewer>
     </Grid>
 
-    <!-- Registro técnico -->
-    <Grid x:Name="LogPage" RowDefinitions="Auto,*" Margin="16,8,16,16" Background="#070B14" IsVisible="False">
-      <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,14">
-        <Button Classes="icon" Click="OnCloseLog" Margin="-12,0,0,0" ToolTip.Tip="Atrás">
-          <PathIcon Width="24" Height="24" Data="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z" />
+    <!-- Registro técnico: se abre desde Ajustes -->
+    <Grid x:Name="LogPage" Classes="sheet" RowDefinitions="Auto,*" Background="{DynamicResource Background}"
+          IsVisible="False">
+      <Grid Classes="navBar" ColumnDefinitions="*,Auto,*">
+        <Button Classes="text" HorizontalAlignment="Left" Padding="4,0,10,0" Click="OnCloseLog" ToolTip.Tip="Volver a Ajustes">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <PathIcon Width="22" Height="22" Data="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z" />
+            <TextBlock Text="Ajustes" VerticalAlignment="Center" FontWeight="Normal" />
+          </StackPanel>
         </Button>
-        <TextBlock Grid.Column="1" Text="Registro técnico" Classes="title" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="Registro" Classes="headline" />
       </Grid>
-      <TextBox x:Name="LogBox" Grid.Row="1" Classes="log" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
+      <Border Grid.Row="1" Classes="group" Margin="16,12,16,16">
+        <TextBox x:Name="LogBox" Classes="log" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
+      </Border>
     </Grid>
   </Panel>
 </UserControl>

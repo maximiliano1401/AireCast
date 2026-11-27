@@ -3,6 +3,6 @@
         xmlns:ui="clr-namespace:AireCast.Ui"
         x:Class="AireCast.Ui.MainWindow"
         Title="AireCast" Icon="avares://AireCast.Ui/logo-256.png" Width="620" Height="720" MinWidth="440" MinHeight="520"
-        Background="#070B14">
+        Background="{DynamicResource Background}">
   <ui:MainView x:Name="View" />
 </Window>

@@ -22,12 +22,10 @@ internal sealed class DesktopPlatform : IMirrorPlatform
 
     public IDisposable BeginDiscovery() => new NoLock();
 
-    public async Task MirrorAsync(AirPlayDevice device, Credentials? credentials, VideoOptions options, NetworkProfile network,
-        MirrorCallbacks callbacks, CancellationToken ct)
-    {
-        await using IScreenSource source = ScreenCapture.Create(options);
-        await MirrorController.RunAsync(device, credentials, source, MirrorController.FindFfmpeg(), callbacks, network: network, ct: ct);
-    }
+    public Task<bool> CanExtendAsync() => ScreenCapture.CanExtendAsync();
+
+    public Task MirrorAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live, MirrorCallbacks callbacks, CancellationToken ct) =>
+        MirrorController.RunAsync(device, credentials, live, ScreenCapture.Create, MirrorController.FindFfmpeg(), callbacks, ct: ct);
 
     private sealed class NoLock : IDisposable
     {

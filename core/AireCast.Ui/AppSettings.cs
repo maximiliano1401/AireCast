@@ -8,9 +8,9 @@ using AireCast.Core.Mirror;
 namespace AireCast.Ui;
 
 /// <summary>La resolución, los fps, el tipo de red y el uso de la GPU elegidos, que se recuerdan en este equipo.</summary>
-internal sealed record AppSettings(string Resolution, int Fps, string Network, bool Hardware)
+internal sealed record AppSettings(string Resolution, int Fps, string Network, bool Hardware, bool Extend)
 {
-    private static readonly AppSettings Default = new("1080p", 30, NetworkProfile.Normal.Name, true);
+    private static readonly AppSettings Default = new("1080p", 30, NetworkProfile.Normal.Name, true, false);
 
     private static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AireCast", "settings.json");
@@ -26,8 +26,9 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
             string network = json.RootElement.TryGetProperty("network", out JsonElement saved) && saved.GetString() is { } name
                 && NetworkProfile.Choices.Any(profile => profile.Name == name) ? name : Default.Network;
             bool hardware = !json.RootElement.TryGetProperty("hardware", out JsonElement gpu) || gpu.ValueKind != JsonValueKind.False;
+            bool extend = json.RootElement.TryGetProperty("mode", out JsonElement mode) && mode.GetString() == "extend";
             bool valid = VideoOptions.Resolutions.ContainsKey(resolution) && VideoOptions.FpsChoices.Contains(fps);
-            return valid ? new AppSettings(resolution, fps, network, hardware) : Default;
+            return valid ? new AppSettings(resolution, fps, network, hardware, extend) : Default;
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException)
         {
@@ -47,6 +48,7 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
             writer.WriteNumber("fps", Fps);
             writer.WriteString("network", Network);
             writer.WriteBoolean("hardware", Hardware);
+            writer.WriteString("mode", Extend ? "extend" : "mirror");
             writer.WriteEndObject();
         }
         catch (IOException)
