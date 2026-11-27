@@ -46,40 +46,67 @@ public sealed class FfmpegScreenSource(string name, VideoOptions options, string
 
 /// <summary>
 /// Windows: ddagrab copia la pantalla desde la GPU y sigue el ritmo de 60 fps, que gdigrab no alcanza y
-/// además hace parpadear el cursor. Captura la pantalla principal. Si este FFmpeg o este equipo no lo
-/// admiten (escritorio remoto, Windows antiguo), se usa gdigrab.
+/// además hace parpadear el cursor. Captura la pantalla principal o, al ampliar, un monitor virtual creado
+/// para la TV. Si este FFmpeg o este equipo no lo admiten (escritorio remoto, Windows antiguo), se usa gdigrab.
 /// </summary>
 public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
 {
     private const string DownloadFrames = "hwdownload,format=bgra";
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
 
+    private ParsecVirtualDisplay? _display;
+
     public VideoOptions Options => options;
 
     public string Name { get; private set; } = "gdigrab";
 
-    public static string[] DesktopDuplicationInput(int fps) =>
-        ["-f", "lavfi", "-i", string.Create(CultureInfo.InvariantCulture, $"ddagrab=output_idx=0:framerate={fps}:draw_mouse=1")];
+    public static string[] DesktopDuplicationInput(int fps, int output = 0) =>
+        ["-f", "lavfi", "-i", string.Create(CultureInfo.InvariantCulture, $"ddagrab=output_idx={output}:framerate={fps}:draw_mouse=1")];
 
-    public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
+    /// <summary>gdigrab de todo el escritorio o, con <paramref name="region"/>, solo de ese trozo.</summary>
+    public static string[] GdiInput(int fps, (int X, int Y, int Width, int Height)? region = null)
+    {
+        string[] area = region is not { } part
+            ? []
+            : [
+                "-offset_x", part.X.ToString(CultureInfo.InvariantCulture),
+                "-offset_y", part.Y.ToString(CultureInfo.InvariantCulture),
+                "-video_size", string.Create(CultureInfo.InvariantCulture, $"{part.Width}x{part.Height}"),
+            ];
+        return ["-f", "gdigrab", "-framerate", fps.ToString(CultureInfo.InvariantCulture), .. area, "-i", "desktop"];
+    }
+
+    /// <summary>Al ampliar, crea el monitor virtual. Se quita al cerrar la captura.</summary>
+    public async Task OpenAsync(CancellationToken ct)
+    {
+        if (options.Extend && OperatingSystem.IsWindows())
+            _display = await ParsecVirtualDisplay.CreateAsync(options.Width ?? 1920, options.Height ?? 1080, ct);
+    }
 
     public ProcessStartInfo Encoder(string ffmpeg)
     {
         EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, options);
         var info = new ProcessStartInfo(encoder.Ffmpeg);
-        bool duplication = CanDuplicateDesktop(encoder.Ffmpeg);
-        Name = $"{(duplication ? "ddagrab" : "gdigrab")} y {encoder.Name}";
-        string rate = options.Fps.ToString(CultureInfo.InvariantCulture);
+        int? output = 0;
+        (int, int, int, int)? region = null;
+        if (_display is not null && OperatingSystem.IsWindows())
+        {
+            DesktopMonitor monitor = _display.Monitor;
+            output = WindowsDisplays.DxgiOutputIndex(monitor.Source);
+            region = (monitor.X, monitor.Y, monitor.Width, monitor.Height);
+        }
+        bool duplication = output is { } index && CanDuplicateDesktop(encoder.Ffmpeg, index);
+        Name = $"{(duplication ? "ddagrab" : "gdigrab")}{(region is null ? "" : " del monitor virtual")} y {encoder.Name}";
         string[] arguments = duplication
-            ? encoder.Arguments(DesktopDuplicationInput(options.Fps), options, DownloadFrames)
-            : encoder.Arguments(["-f", "gdigrab", "-framerate", rate, "-i", "desktop"], options);
+            ? encoder.Arguments(DesktopDuplicationInput(options.Fps, output!.Value), options, DownloadFrames)
+            : encoder.Arguments(GdiInput(options.Fps, region), options);
         foreach (string argument in arguments)
             info.ArgumentList.Add(argument);
         return info;
     }
 
     /// <summary>Captura un fotograma de prueba: la única forma fiable de saber si ddagrab funciona aquí.</summary>
-    private bool CanDuplicateDesktop(string ffmpeg)
+    private bool CanDuplicateDesktop(string ffmpeg, int output)
     {
         var probe = new ProcessStartInfo(ffmpeg)
         {
@@ -87,7 +114,7 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        string[] arguments = ["-hide_banner", "-loglevel", "error", "-nostdin", .. DesktopDuplicationInput(options.Fps),
+        string[] arguments = ["-hide_banner", "-loglevel", "error", "-nostdin", .. DesktopDuplicationInput(options.Fps, output),
             "-vf", DownloadFrames, "-frames:v", "1", "-f", "null", "-"];
         foreach (string argument in arguments)
             probe.ArgumentList.Add(argument);
@@ -109,7 +136,12 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
         }
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        if (_display is not null && OperatingSystem.IsWindows())
+            await _display.DisposeAsync();
+        _display = null;
+    }
 }
 
 /// <summary>La captura de pantalla de cada sistema.</summary>
@@ -122,19 +154,28 @@ public static partial class ScreenCapture
     /// <summary>El permiso del monitor virtual de la pantalla ampliada, aparte: no sirve para otra fuente.</summary>
     public static string VirtualMonitorTokenFile => PortalTokenFile + "-virtual";
 
-    /// <summary>Si este sistema puede ampliar el escritorio a la TV: por ahora, Linux con Wayland y un portal reciente.</summary>
-    public static async Task<bool> CanExtendAsync() =>
-        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland"
+    /// <summary>
+    /// Si este sistema puede ampliar el escritorio a la TV: Windows con el controlador de monitor virtual, o
+    /// Linux con Wayland y un portal reciente.
+    /// </summary>
+    public static async Task<bool> CanExtendAsync()
+    {
+        if (OperatingSystem.IsWindows())
+            return ParsecVirtualDisplay.IsDriverAvailable();
+        return OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland"
             && await PortalScreenSource.SupportsVirtualMonitorAsync();
+    }
 
     /// <exception cref="PlatformNotSupportedException">Este sistema no tiene captura, o no puede ampliar.</exception>
     public static IScreenSource Create(VideoOptions options)
     {
         if (options.Extend)
         {
-            if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") != "wayland")
-                throw new PlatformNotSupportedException("La pantalla ampliada solo está disponible en Linux con Wayland");
             VideoOptions sized = options.Width is null ? options with { Width = 1920, Height = 1080 } : options;
+            if (OperatingSystem.IsWindows())
+                return new WindowsScreenSource(sized);
+            if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") != "wayland")
+                throw new PlatformNotSupportedException("La pantalla ampliada solo está disponible en Windows y en Linux con Wayland");
             return new PortalScreenSource(sized, VirtualMonitorTokenFile, virtualMonitor: true);
         }
         string rate = options.Fps.ToString(CultureInfo.InvariantCulture);
