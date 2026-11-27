@@ -65,6 +65,32 @@ public class VideoOptionsTests
     }
 
     [Fact]
+    public void CapturesTheVirtualMonitorAndNotTheMainOne()
+    {
+        Assert.Equal("ddagrab=output_idx=1:framerate=30:draw_mouse=1", WindowsScreenSource.DesktopDuplicationInput(30, 1)[^1]);
+        Assert.Equal(["-f", "gdigrab", "-framerate", "30", "-offset_x", "-1920", "-offset_y", "0", "-video_size", "1920x1080", "-i", "desktop"],
+            WindowsScreenSource.GdiInput(30, (-1920, 0, 1920, 1080)));
+        Assert.Equal(["-f", "gdigrab", "-framerate", "30", "-i", "desktop"], WindowsScreenSource.GdiInput(30));
+    }
+
+    [Fact]
+    public void FindsTheMonitorThatWasAddedWithItsOwnDesktop()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        var main = new DesktopMonitor(@"\\.\DISPLAY1", "DISPLAY#ABC#1", 0, 0, 1920, 1080);
+        var old = new DesktopMonitor(@"\\.\DISPLAY2", "DISPLAY#PSCCDD0#1", 1920, 0, 1920, 1080);
+        var added = new DesktopMonitor(@"\\.\DISPLAY3", "DISPLAY#PSCCDD0#2", 3840, 0, 1920, 1080);
+
+        Assert.Equal(added, WindowsDisplays.FindAdded([main, old], [main, old, added], "PSCCDD0"));
+        Assert.Null(WindowsDisplays.FindAdded([main, old], [main, old], "PSCCDD0"));
+        // Duplicando a la principal comparte su salida: todavía no vale.
+        Assert.Null(WindowsDisplays.FindAdded([main], [main, added with { Source = main.Source }], "PSCCDD0"));
+        // «Solo segunda pantalla»: la principal se ha apagado.
+        Assert.Null(WindowsDisplays.FindAdded([main], [added], "PSCCDD0"));
+    }
+
+    [Fact]
     public void HardwareEncodersKeepTheStreamTheReceiverNeeds()
     {
         foreach (HardwareCodec codec in HardwareCodec.Candidates())
