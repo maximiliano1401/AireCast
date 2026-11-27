@@ -25,6 +25,11 @@ public sealed record MirrorCallbacks
 /// <summary>Un duplicado completo: captura, conexión, sesión, audio y codificación. Lo usan la consola y la app.</summary>
 public static class MirrorController
 {
+    /// <summary>Si la captura falla en este tiempo tras arrancar, se considera un fallo de arranque y se reintenta.</summary>
+    private static readonly TimeSpan CaptureStartWindow = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CaptureRetryDelay = TimeSpan.FromMilliseconds(700);
+    private const int CaptureRetries = 2;
+
     /// <summary>
     /// Duplica hasta que se cancela; devuelve los fotogramas enviados. Con <paramref name="network"/>
     /// «inestable», el audio sale con más margen y el vídeo se retrasa lo mismo (ver <see cref="NetworkProfile"/>).
@@ -82,14 +87,32 @@ public static class MirrorController
             if (network is { AudioMarginMs: > 0 })
                 callbacks.Log?.Invoke(DescribeNetwork(device, session));
 
+            int retries = 0;
             while (true)
             {
                 using var video = CancellationTokenSource.CreateLinkedTokenSource(ct, videoChanged);
                 System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
                 callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
                 callbacks.Started?.Invoke();
-                frames += await VideoEncoder.RunAsync(encoder, session,
-                    sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    frames += await VideoEncoder.RunAsync(encoder, session,
+                        sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
+                }
+                catch (IOException ex) when (started.Elapsed < CaptureStartWindow && retries < CaptureRetries && !ct.IsCancellationRequested)
+                {
+                    // Al crear o quitar el monitor virtual, el escritorio reordena las pantallas y PipeWire puede
+                    // no encontrar todavía el flujo («target not found»). Se reintenta con una captura nueva.
+                    retries++;
+                    callbacks.Log?.Invoke($"La captura no arrancó ({ex.Message.Split('\n')[0]}); reintentando…");
+                    await Task.Delay(CaptureRetryDelay, ct);
+                    await source.DisposeAsync();
+                    source = OpenableSource(device, options, createSource);
+                    await source.OpenAsync(ct);
+                    continue;
+                }
+                retries = 0;
                 if (ct.IsCancellationRequested)
                     break;
 
@@ -98,9 +121,13 @@ public static class MirrorController
                 callbacks.Applying?.Invoke();
                 callbacks.Log?.Invoke("Aplicando los cambios de imagen…");
                 (options, videoChanged) = live.CurrentVideo();
-                await source.DisposeAsync();
-                source = OpenableSource(device, options, createSource);
-                await source.OpenAsync(ct);
+                CheckLegacy(device, options);
+                if (!await source.TryReuseAsync(options, ct))
+                {
+                    await source.DisposeAsync();
+                    source = OpenableSource(device, options, createSource);
+                    await source.OpenAsync(ct);
+                }
             }
             if (session.ResentAudioPackets > 0)
                 callbacks.Log?.Invoke($"Paquetes de audio reenviados: {session.ResentAudioPackets}");
@@ -119,9 +146,15 @@ public static class MirrorController
     /// <exception cref="ArgumentException">Un Apple TV antiguo no admite esa resolución.</exception>
     private static IScreenSource OpenableSource(AirPlayDevice device, VideoOptions options, Func<VideoOptions, IScreenSource> createSource)
     {
+        CheckLegacy(device, options);
+        return createSource(options);
+    }
+
+    /// <exception cref="ArgumentException">Un Apple TV antiguo no admite esa resolución.</exception>
+    private static void CheckLegacy(AirPlayDevice device, VideoOptions options)
+    {
         if (!device.UsesHomeKit && !options.FitsLegacyReceiver && !options.Extend)
             throw new ArgumentException("Este Apple TV admite hasta 1080p: elige 720p o 1080p");
-        return createSource(options);
     }
 
     /// <summary>Lo que hizo el perfil «inestable» en esta sesión, para el registro.</summary>

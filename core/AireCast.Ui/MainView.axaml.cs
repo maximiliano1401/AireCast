@@ -174,6 +174,7 @@ public partial class MainView : UserControl
         NetworkBox.SelectedItem = NetworkNames[settings.Network];
         HardwareRow.IsVisible = _platform.CanChooseEncoder;
         HardwareSwitch.IsChecked = settings.Hardware;
+        _extendChosen = settings.Extend;
         ExtendModeButton.IsChecked = settings.Extend;
         MirrorModeButton.IsChecked = !settings.Extend;
         UpdateNetwork(null);
@@ -222,13 +223,22 @@ public partial class MainView : UserControl
 
     private void OnHardwareChanged(object? sender, RoutedEventArgs e) => SaveSettings();
 
-    private bool ExtendMode => _canExtend && ExtendModeButton.IsChecked == true;
+    /// <summary>
+    /// El modo elegido, recordado aparte: al tocar un botón, Avalonia lo marca y avisa antes de desmarcar el
+    /// otro, así que en ese momento los dos están marcados y su estado no sirve para saber cuál se eligió.
+    /// </summary>
+    private bool _extendChosen;
+
+    private bool ExtendMode => _canExtend && _extendChosen;
 
     /// <summary>Cada botón de modo avisa al marcarse y al desmarcarse: basta con el que se marca.</summary>
     private void OnModeChanged(object? sender, RoutedEventArgs e)
     {
-        if (sender is RadioButton { IsChecked: true })
-            SaveSettings();
+        if (sender is not RadioButton { IsChecked: true } button)
+            return;
+        _extendChosen = button == ExtendModeButton;
+        Log($"Modo elegido: {(_extendChosen ? "ampliar" : "duplicar")}");
+        SaveSettings();
     }
 
     /// <summary>La imagen elegida para esa TV. Un Apple TV antiguo se queda en 1080p como mucho.</summary>
@@ -244,10 +254,14 @@ public partial class MainView : UserControl
     {
         if (_loadingSettings || ResolutionBox.SelectedItem is null || FpsBox.SelectedItem is null || NetworkBox.SelectedItem is null)
             return;
-        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, ExtendModeButton.IsChecked == true).Save();
+        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, _extendChosen).Save();
         // En plena transmisión se aplican ya: la imagen sin cortar, la red reconectando.
         if (Mirroring && _live is not null && _mirrorRow is not null)
-            _live.Update(VideoFor(_mirrorRow), NetworkFor(_mirrorRow));
+        {
+            VideoOptions video = VideoFor(_mirrorRow);
+            Log($"Ajustes pedidos en vivo: {video.Width}x{video.Height}, {video.Fps} fps, {(video.Extend ? "ampliar" : "duplicar")}");
+            _live.Update(video, NetworkFor(_mirrorRow));
+        }
     }
 
     private void SetStatus(string text) => StatusText.Text = text;

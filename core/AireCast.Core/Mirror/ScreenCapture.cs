@@ -18,6 +18,12 @@ public interface IScreenSource : IAsyncDisposable
     Task OpenAsync(CancellationToken ct);
 
     ProcessStartInfo Encoder(string ffmpeg);
+
+    /// <summary>
+    /// Adapta esta captura a otros ajustes sin cerrarla, si puede: así un cambio de fps o de GPU no vuelve a
+    /// pedir permiso ni crea otro monitor virtual. Devuelve false si hay que abrir una captura nueva.
+    /// </summary>
+    Task<bool> TryReuseAsync(VideoOptions options, CancellationToken ct) => Task.FromResult(false);
 }
 
 /// <summary>Una captura que FFmpeg hace por sí mismo: gdigrab, x11grab o la imagen de prueba.</summary>

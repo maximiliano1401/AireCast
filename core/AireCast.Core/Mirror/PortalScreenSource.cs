@@ -37,6 +37,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
     private string? _session;
     private SafeFileHandle? _pipeWire;
     private uint _node;
+    private string? _streamSize;
 
     public VideoOptions Options { get; private set; } = requested;
 
@@ -93,12 +94,35 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
         if (!started.TryGetValue("streams", out VariantValue streams) || streams.Count == 0)
             throw new IOException("El portal no devolvió ninguna pantalla");
         VariantValue stream = streams.GetItem(0);
+        _streamSize = StreamSize(stream.GetItem(1));
         _node = stream.GetItem(0).GetUInt32();
         if (Options.Width is null)
             UseScreenSize(stream.GetItem(1));
 
-        _pipeWire = await _connection.CallMethodAsync(CallMessage("OpenPipeWireRemote", "oa{sv}", _session, null, []),
+        _pipeWire = await OpenPipeWireAsync();
+    }
+
+    /// <summary>Un acceso nuevo a PipeWire para esta sesión: cada GStreamer necesita el suyo.</summary>
+    private Task<SafeFileHandle> OpenPipeWireAsync() =>
+        _connection!.CallMethodAsync(CallMessage("OpenPipeWireRemote", "oa{sv}", _session, null, []),
             static (message, _) => message.GetBodyReader().ReadHandle<SafeFileHandle>()!, null);
+
+    /// <summary>
+    /// Mientras no cambie el modo, se conserva la sesión del portal: el mismo monitor (o el mismo monitor
+    /// virtual, con sus ventanas) y sin volver a pedir permiso. Solo se abre otro acceso a PipeWire para el
+    /// GStreamer nuevo. Un tamaño distinto se negocia sobre el mismo flujo; si no arranca, la captura se reabre.
+    /// </summary>
+    public async Task<bool> TryReuseAsync(VideoOptions options, CancellationToken ct)
+    {
+        if (options.Extend != virtualMonitor || _session is null || _connection is null)
+            return false;
+        if (options.Width is null)
+            options = virtualMonitor ? options with { Width = 1920, Height = 1080 } : options with { Width = Options.Width, Height = Options.Height };
+        SafeFileHandle pipeWire = await OpenPipeWireAsync().WaitAsync(ct);
+        _pipeWire?.Dispose();
+        _pipeWire = pipeWire;
+        Options = options;
+        return true;
     }
 
     private MessageBuffer CallMessage(string method, string signature, string? session, string? parent, Dictionary<string, VariantValue> options)
@@ -123,6 +147,18 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
     }
 
     /// <summary>Resolución nativa: la de la pantalla que informa el portal, en números pares (yuv420p).</summary>
+    /// <summary>El tamaño de la pantalla capturada según el portal, para el registro: distingue un monitor de otro.</summary>
+    private static string? StreamSize(VariantValue properties)
+    {
+        for (int i = 0; i < properties.Count; i++)
+        {
+            var entry = properties.GetDictionaryEntry(i);
+            if (entry.Key.GetString() == "size")
+                return $"{entry.Value.GetItem(0).GetInt32()}x{entry.Value.GetItem(1).GetInt32()}";
+        }
+        return null;
+    }
+
     private void UseScreenSize(VariantValue properties)
     {
         for (int i = 0; i < properties.Count; i++)
@@ -149,7 +185,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
             throw new IOException("No se pudo pasar el descriptor de PipeWire a GStreamer");
 
         EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, Options);
-        Name = $"{(virtualMonitor ? "pantalla ampliada" : "portal de Wayland")} y {encoder.Name}";
+        Name = $"{(virtualMonitor ? "pantalla ampliada" : "portal de Wayland")}{(_streamSize is null ? "" : $" ({_streamSize})")} y {encoder.Name}";
         string width = Text(Options.Width!.Value), height = Text(Options.Height!.Value), fps = Text(Options.Fps);
         string format = encoder.PixelFormat == "nv12" ? "NV12" : "I420";
         string caps = $"video/x-raw,format={format},width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1";
