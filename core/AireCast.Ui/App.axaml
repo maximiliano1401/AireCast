@@ -105,6 +105,25 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
+      <!-- El logo en vector (medido sobre assets/logo.png, 1024 px): se ve nítido a cualquier tamaño y
+           escala de pantalla, al contrario que el PNG reducido. Punto y arco exterior azules, dos arcos naranjas. -->
+      <DrawingImage x:Key="Logo">
+        <DrawingGroup>
+          <GeometryDrawing Brush="#0C4469">
+            <EllipseGeometry Center="424,514" RadiusX="113" RadiusY="113" />
+          </GeometryDrawing>
+          <GeometryDrawing Geometry="M 424,718.5 A 204.5,204.5 0 1 0 272,377.2">
+            <GeometryDrawing.Pen><Pen Brush="#E86A20" Thickness="61" LineCap="Flat" /></GeometryDrawing.Pen>
+          </GeometryDrawing>
+          <GeometryDrawing Geometry="M 165.5,698.4 A 317.5,317.5 0 1 0 167.1,327.4">
+            <GeometryDrawing.Pen><Pen Brush="#E86A20" Thickness="61" LineCap="Flat" /></GeometryDrawing.Pen>
+          </GeometryDrawing>
+          <GeometryDrawing Geometry="M 424,943.5 A 429.5,429.5 0 0 0 853.5,514 A 429.5,429.5 0 0 0 424,84.5">
+            <GeometryDrawing.Pen><Pen Brush="#0C4469" Thickness="61" LineCap="Flat" /></GeometryDrawing.Pen>
+          </GeometryDrawing>
+        </DrawingGroup>
+      </DrawingImage>
+
       <!-- Campos de texto: relleno gris sin borde; al enfocarlos, un borde del color de marca. -->
       <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
       <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
