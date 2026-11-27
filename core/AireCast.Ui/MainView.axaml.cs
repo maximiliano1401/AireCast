@@ -55,7 +55,7 @@ public partial class MainView : UserControl
 
     private static readonly string UnstableNetworkHint =
         $"Si el sonido se entrecorta (Wi-Fi saturado o en 2,4 GHz), prueba «Inestable»: da {NetworkProfile.UnstableAudioMarginMs} ms de margen al audio y retrasa el vídeo lo mismo, para que sigan sincronizados. Con «Buena» no cambia nada.";
-    private const string LegacyNetworkHint = "No cambia nada en este Apple TV: ya lleva su propio ajuste.";
+    private const string LegacyNetworkHint = "Este Apple TV no usa esta opción, porque ya lleva su propio ajuste: tu elección se guarda para las demás TVs.";
 
     private const string AllResolutionsHint =
         "«Nativa» usa la de esta pantalla, sin escalar: es la más nítida. Por encima de 1080p (también la nativa si tu pantalla es mayor) hace falta un receptor que lo admita, como el Apple TV 4K.";
@@ -180,11 +180,13 @@ public partial class MainView : UserControl
         _loadingSettings = false;
     }
 
-    /// <summary>La opción de red solo cambia algo con receptores HomeKit; con un Apple TV antiguo se desactiva.</summary>
+    /// <summary>
+    /// La opción de red solo cambia algo con receptores HomeKit. Con un Apple TV antiguo sigue disponible, para
+    /// que la elección se guarde para las demás TVs, y la pista explica que en esta no se usa.
+    /// </summary>
     private void UpdateNetwork(DeviceRow? row)
     {
         bool legacy = row is { Device.UsesHomeKit: false };
-        NetworkBox.IsEnabled = !legacy;
         NetworkHint.Text = legacy ? LegacyNetworkHint : UnstableNetworkHint;
     }
 
