@@ -24,6 +24,8 @@ internal sealed class DesktopPlatform : IMirrorPlatform
 
     public Task<bool> CanExtendAsync() => ScreenCapture.CanExtendAsync();
 
+    public IExtendSetup? ExtendSetup { get; } = OperatingSystem.IsWindows() ? new ParsecDriverSetup() : null;
+
     public Task MirrorAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live, MirrorCallbacks callbacks, CancellationToken ct) =>
         MirrorController.RunAsync(device, credentials, live, ScreenCapture.Create, MirrorController.FindFfmpeg(), callbacks, ct: ct);
 

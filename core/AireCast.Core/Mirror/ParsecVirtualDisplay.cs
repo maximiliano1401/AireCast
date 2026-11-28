@@ -40,8 +40,12 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
 
     private ParsecVirtualDisplay(SafeFileHandle driver) => _driver = driver;
 
-    /// <summary>La salida de Windows en la que está («\\.\DISPLAY2»).</summary>
-    internal DesktopMonitor Monitor => _monitor ?? throw new InvalidOperationException("El monitor virtual no está creado");
+    /// <summary>
+    /// Dónde está ahora el monitor: su salida («\\.\DISPLAY2»), posición y tamaño. Se consulta cada vez porque
+    /// se puede mover en la configuración de pantalla de Windows.
+    /// </summary>
+    /// <exception cref="IOException">Windows ya no lo tiene en el escritorio.</exception>
+    internal DesktopMonitor Monitor => Current() ?? throw new IOException("El monitor virtual ha desaparecido");
 
     /// <summary>Si el controlador está instalado y activo.</summary>
     public static bool IsDriverAvailable() => DevicePath() is not null;
@@ -99,16 +103,25 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
             _monitor = WindowsDisplays.FindAdded(before, WindowsDisplays.Monitors(), HardwareId);
         }
 
-        // Si no admite ese tamaño se captura el que tenga: FFmpeg lo escala al elegido.
-        if ((_monitor.Width, _monitor.Height) != (width, height)
-            && WindowsDisplays.SetMode(_monitor.Source, width, height, Frequency))
+        await ResizeAsync(width, height, ct);
+    }
+
+    /// <summary>
+    /// Cambia la resolución sin quitar el monitor. Si no admite ese tamaño se queda con el que tenga: FFmpeg
+    /// lo escala al elegido.
+    /// </summary>
+    internal async Task ResizeAsync(int width, int height, CancellationToken ct)
+    {
+        DesktopMonitor monitor = Monitor;
+        if ((monitor.Width, monitor.Height) != (width, height)
+            && WindowsDisplays.SetMode(monitor.Source, width, height, Frequency))
         {
             await WaitForAsync(() => Current() is { } now && (now.Width, now.Height) == (width, height), ct);
         }
-        _monitor = Current() ?? throw new IOException("El monitor virtual ha desaparecido");
     }
 
-    private DesktopMonitor? Current() => WindowsDisplays.Monitors().FirstOrDefault(monitor => monitor.Id == _monitor!.Id);
+    private DesktopMonitor? Current() =>
+        _monitor is null ? null : WindowsDisplays.Monitors().FirstOrDefault(monitor => monitor.Id == _monitor.Id);
 
     private static async Task WaitForAsync(Func<bool> done, CancellationToken ct)
     {

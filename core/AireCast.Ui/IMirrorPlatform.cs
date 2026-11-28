@@ -9,6 +9,20 @@ using AireCast.Core.Pairing;
 
 namespace AireCast.Ui;
 
+/// <summary>Un componente de terceros que falta para poder ampliar.</summary>
+public interface IExtendSetup
+{
+    /// <summary>Qué se va a instalar y de quién es, para decirlo antes de instalarlo.</summary>
+    string Explanation { get; }
+
+    /// <summary>Las condiciones que se aceptan al instalarlo.</summary>
+    Uri Terms { get; }
+
+    /// <summary>Lo instala; el sistema pide permiso de administrador.</summary>
+    /// <exception cref="System.IO.IOException">No se instaló; el mensaje dice qué hacer.</exception>
+    Task InstallAsync(Action<string> log, CancellationToken ct);
+}
+
 /// <summary>Lo que cada sistema hace a su manera: la interfaz es común, la captura de pantalla no.</summary>
 public interface IMirrorPlatform
 {
@@ -23,6 +37,12 @@ public interface IMirrorPlatform
 
     /// <summary>Si puede ampliar el escritorio a la TV, además de duplicarlo.</summary>
     Task<bool> CanExtendAsync();
+
+    /// <summary>
+    /// Lo que se puede instalar para ampliar cuando <see cref="CanExtendAsync"/> da false. Null si en este
+    /// sistema no hay nada que instalar.
+    /// </summary>
+    IExtendSetup? ExtendSetup => null;
 
     /// <summary>Prepara la búsqueda de receptores; se libera al terminarla.</summary>
     IDisposable BeginDiscovery();

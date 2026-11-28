@@ -82,11 +82,11 @@ Los ajustes se pueden cambiar mientras se transmite. La resolución, los fps, la
 
 ## Pantalla ampliada
 
-Con **Ampliar**, la TV funciona como un monitor más del escritorio en lugar de una copia. Está disponible en Windows y en Linux con Wayland; en los demás sistemas la opción no aparece. El monitor virtual se crea con la resolución elegida (1080p si es «Nativa»), y se vuelve a crear al cambiar los ajustes en plena transmisión.
+Con **Ampliar**, la TV funciona como un monitor más del escritorio en lugar de una copia. Está disponible en Windows y en Linux con Wayland; en los demás sistemas la opción no aparece. El monitor virtual se crea con la resolución elegida (1080p si es «Nativa»). Al cambiar la resolución, los fps o la GPU en plena transmisión se conserva, con sus ventanas; al cambiar de modo o de red se vuelve a crear.
 
 **Linux con Wayland**: hace falta que el portal de captura pueda crear monitores virtuales (GNOME y KDE recientes). Su permiso no se recuerda, porque restaurarlo en GNOME deja a PipeWire sin flujo, así que el escritorio puede volver a preguntar.
 
-**Windows**: hace falta instalar Parsec Virtual Display Driver (ver [parsec-vdd](https://github.com/nomi-san/parsec-vdd); pide administrador). Es de Parsec, no se incluye con AireCast y no hace falta la app de Parsec. La opción aparece al abrir AireCast con el controlador ya instalado. AireCast crea el monitor al compartir, pide a Windows que extienda el escritorio y lo quita al detener; si la app se cierra de golpe, el controlador lo retira solo. La interfaz con el controlador no es oficial, así que una versión nueva podría romperla.
+**Windows**: hace falta Parsec Virtual Display Driver. Si falta, al elegir **Ampliar** la app ofrece instalarlo con WinGet (`winget install Parsec.ParsecVDD`; pide administrador); también se puede instalar a mano desde [parsec-vdd](https://github.com/nomi-san/parsec-vdd). Es software propietario de Parsec, no se incluye con AireCast y no hace falta la app de Parsec. AireCast crea el monitor al compartir, pide a Windows que extienda el escritorio y lo quita al detener; si la app se cierra de golpe, el controlador lo retira solo. La interfaz con el controlador no es oficial, así que una versión nueva podría romperla.
 
 Para probar la captura del monitor ampliado sin TV ni red:
 

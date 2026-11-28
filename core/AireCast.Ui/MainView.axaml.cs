@@ -82,7 +82,7 @@ public partial class MainView : UserControl
         ShareNote.IsVisible = _platform.ShareNote is not null;
         LoadSettings();
         Loaded += async (_, _) => await ScanAsync();
-        Loaded += async (_, _) => ModeRow.IsVisible = _canExtend = await _platform.CanExtendAsync();
+        Loaded += async (_, _) => await RefreshExtendAsync();
         // Android da el área segura antes de conocer la escala de la pantalla, y no avisa cuando la corrige.
         SizeChanged += (_, _) => UpdateSafeArea();
     }
@@ -231,14 +231,85 @@ public partial class MainView : UserControl
 
     private bool ExtendMode => _canExtend && _extendChosen;
 
+    private bool _installing;
+
+    /// <summary>Se eligió ampliar, pero falta instalar algo: compartir así duplicaría sin avisar.</summary>
+    private bool ExtendNeedsSetup => _extendChosen && !_canExtend && _platform.ExtendSetup is not null;
+
+    private async Task RefreshExtendAsync()
+    {
+        _canExtend = await _platform.CanExtendAsync();
+        ModeRow.IsVisible = _canExtend || _platform.ExtendSetup is not null;
+        UpdateExtendSetup();
+    }
+
+    private void UpdateExtendSetup()
+    {
+        ExtendSetupCard.IsVisible = ExtendNeedsSetup;
+        if (_platform.ExtendSetup is { } setup)
+            ExtendSetupText.Text = Mirroring ? $"{setup.Explanation} Detén la transmisión para instalarlo." : setup.Explanation;
+        InstallButton.IsEnabled = !_installing && !Mirroring;
+        UpdateShareButton();
+    }
+
+    private void UpdateShareButton() =>
+        ShareButton.IsEnabled = Selected is { Ready: true } && !Mirroring && !_installing && !ExtendNeedsSetup;
+
+    private async void OnInstallExtend(object? sender, RoutedEventArgs e)
+    {
+        if (_platform.ExtendSetup is not { } setup || _installing || Mirroring)
+            return;
+        _installing = true;
+        UpdateExtendSetup();
+        SetStatus("Instalando el controlador… Acepta el aviso de Windows si aparece.");
+        try
+        {
+            await Task.Run(() => setup.InstallAsync(LogFromAnyThread, _closing.Token));
+            // Windows tarda un poco en dar de alta el dispositivo.
+            for (int i = 0; i < 20 && !await _platform.CanExtendAsync(); i++)
+                await Task.Delay(500, _closing.Token);
+            await RefreshExtendAsync();
+            SetStatus(_canExtend
+                ? "Controlador instalado. Ya puedes ampliar."
+                : "Instalado, pero Windows aún no lo muestra: reinicia el equipo.");
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is IOException or Win32Exception)
+        {
+            Log(ex.Message);
+            SetStatus(ex.Message);
+        }
+        finally
+        {
+            _installing = false;
+            UpdateExtendSetup();
+        }
+    }
+
+    private async void OnExtendTerms(object? sender, RoutedEventArgs e)
+    {
+        if (_platform.ExtendSetup is { } setup && _topLevel is not null)
+            await _topLevel.Launcher.LaunchUriAsync(setup.Terms);
+    }
+
     /// <summary>Cada botón de modo avisa al marcarse y al desmarcarse: basta con el que se marca.</summary>
-    private void OnModeChanged(object? sender, RoutedEventArgs e)
+    private async void OnModeChanged(object? sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton { IsChecked: true } button)
             return;
         _extendChosen = button == ExtendModeButton;
         Log($"Modo elegido: {(_extendChosen ? "ampliar" : "duplicar")}");
+        // Al cargar los ajustes todavía no se sabe si se puede ampliar: de eso se ocupa Loaded.
+        if (_loadingSettings)
+            return;
+        // Puede que se haya instalado por fuera con la app abierta: se mira antes de aplicar el cambio.
+        if (ExtendNeedsSetup)
+            await RefreshExtendAsync();
         SaveSettings();
+        UpdateExtendSetup();
     }
 
     /// <summary>La imagen elegida para esa TV. Un Apple TV antiguo se queda en 1080p como mucho.</summary>
@@ -310,7 +381,7 @@ public partial class MainView : UserControl
     private async void OnDeviceSelected(object? sender, SelectionChangedEventArgs e)
     {
         DeviceRow? row = Selected;
-        ShareButton.IsEnabled = row is { Ready: true } && !Mirroring;
+        UpdateShareButton();
         UpdateResolutions(row);
         UpdateNetwork(row);
         ClosePairing();
@@ -439,7 +510,7 @@ public partial class MainView : UserControl
 
     private void OnShare(object? sender, RoutedEventArgs e)
     {
-        if (Selected is not { } row || Mirroring)
+        if (Selected is not { } row || Mirroring || _installing || ExtendNeedsSetup)
             return;
         Credentials? credentials = CredentialStore.Find(row.Device.Identifiers);
         if (credentials is null && row.Device.NeedsPairing)
@@ -456,6 +527,7 @@ public partial class MainView : UserControl
         SetStatus("");
         _mirror = new CancellationTokenSource();
         _mirrorTask = RunMirrorAsync(row, credentials, _live, _mirror);
+        UpdateExtendSetup();
     }
 
     private async Task RunMirrorAsync(DeviceRow row, Credentials? credentials, LiveMirror live, CancellationTokenSource stop)
@@ -488,9 +560,10 @@ public partial class MainView : UserControl
         NowPlaying.IsVisible = false;
         _live = null;
         _mirrorRow = null;
-        ShareButton.IsEnabled = Selected is { Ready: true };
         SetStatus(result);
         stop.Dispose();
+        // Aquí la tarea aún no consta como terminada: los botones se actualizan justo después.
+        Dispatcher.UIThread.Post(UpdateExtendSetup);
     }
 
     private void OnStop(object? sender, RoutedEventArgs e)

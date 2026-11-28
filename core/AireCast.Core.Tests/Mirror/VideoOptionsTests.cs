@@ -74,6 +74,15 @@ public class VideoOptionsTests
     }
 
     [Fact]
+    public async Task WithoutAVirtualMonitorTheWindowsCaptureIsOpenedAgain()
+    {
+        await using var source = new WindowsScreenSource(VideoOptions.Create());
+
+        Assert.False(await source.TryReuseAsync(VideoOptions.Create("720p"), default));
+        Assert.False(await source.TryReuseAsync(VideoOptions.Create() with { Extend = true }, default));
+    }
+
+    [Fact]
     public void FindsTheMonitorThatWasAddedWithItsOwnDesktop()
     {
         if (!OperatingSystem.IsWindows())

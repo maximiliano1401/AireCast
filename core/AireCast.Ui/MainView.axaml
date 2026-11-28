@@ -78,8 +78,8 @@
       </ScrollViewer>
 
       <StackPanel Grid.Row="2" Spacing="12" Margin="0,14,0,0">
-        <!-- Duplicar o ampliar: solo donde el sistema puede crear un monitor virtual. Se puede cambiar
-             en plena transmisión. -->
+        <!-- Duplicar o ampliar: donde el sistema puede crear un monitor virtual, o podría tras instalar algo.
+             Se puede cambiar en plena transmisión. -->
         <Grid x:Name="ModeRow" ColumnDefinitions="*,*" IsVisible="False">
           <Border Grid.ColumnSpan="2" Classes="segmentTrack" />
           <RadioButton x:Name="MirrorModeButton" Classes="segment" GroupName="Mode" Content="Duplicar" IsChecked="True"
@@ -87,6 +87,16 @@
           <RadioButton x:Name="ExtendModeButton" Grid.Column="1" Classes="segment" GroupName="Mode" Content="Ampliar"
                        IsCheckedChanged="OnModeChanged" />
         </Grid>
+
+        <!-- Se eligió ampliar y falta algo por instalar -->
+        <Border x:Name="ExtendSetupCard" Classes="group" Padding="16" IsVisible="False">
+          <StackPanel Spacing="10">
+            <TextBlock x:Name="ExtendSetupText" Classes="footnote" Margin="0" TextWrapping="Wrap" />
+            <Button x:Name="InstallButton" Classes="primary compact" Content="Instalar controlador"
+                    HorizontalAlignment="Center" Click="OnInstallExtend" />
+            <Button Classes="text" Content="Ver las condiciones de Parsec" HorizontalAlignment="Center" Click="OnExtendTerms" />
+          </StackPanel>
+        </Border>
 
         <TextBlock x:Name="StatusText" Classes="footnote" Margin="8,0" TextAlignment="Center"
                    IsVisible="{Binding !#NowPlaying.IsVisible}" />

@@ -62,7 +62,7 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
 
     private ParsecVirtualDisplay? _display;
 
-    public VideoOptions Options => options;
+    public VideoOptions Options { get; private set; } = options;
 
     public string Name { get; private set; } = "gdigrab";
 
@@ -85,13 +85,28 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
     /// <summary>Al ampliar, crea el monitor virtual. Se quita al cerrar la captura.</summary>
     public async Task OpenAsync(CancellationToken ct)
     {
-        if (options.Extend && OperatingSystem.IsWindows())
-            _display = await ParsecVirtualDisplay.CreateAsync(options.Width ?? 1920, options.Height ?? 1080, ct);
+        if (Options.Extend && OperatingSystem.IsWindows())
+            _display = await ParsecVirtualDisplay.CreateAsync(Options.Width ?? 1920, Options.Height ?? 1080, ct);
+    }
+
+    /// <summary>
+    /// Mientras se siga ampliando, se conserva el monitor virtual, con sus ventanas: si cambia el tamaño, solo
+    /// se le cambia la resolución. Duplicando no hay nada que conservar.
+    /// </summary>
+    public async Task<bool> TryReuseAsync(VideoOptions options, CancellationToken ct)
+    {
+        if (!options.Extend || _display is null || !OperatingSystem.IsWindows())
+            return false;
+        if (options.Width is null)
+            options = options with { Width = 1920, Height = 1080 };
+        await _display.ResizeAsync(options.Width!.Value, options.Height!.Value, ct);
+        Options = options;
+        return true;
     }
 
     public ProcessStartInfo Encoder(string ffmpeg)
     {
-        EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, options);
+        EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, Options);
         var info = new ProcessStartInfo(encoder.Ffmpeg);
         int? output = 0;
         (int, int, int, int)? region = null;
@@ -104,8 +119,8 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
         bool duplication = output is { } index && CanDuplicateDesktop(encoder.Ffmpeg, index);
         Name = $"{(duplication ? "ddagrab" : "gdigrab")}{(region is null ? "" : " del monitor virtual")} y {encoder.Name}";
         string[] arguments = duplication
-            ? encoder.Arguments(DesktopDuplicationInput(options.Fps, output!.Value), options, DownloadFrames)
-            : encoder.Arguments(GdiInput(options.Fps, region), options);
+            ? encoder.Arguments(DesktopDuplicationInput(Options.Fps, output!.Value), Options, DownloadFrames)
+            : encoder.Arguments(GdiInput(Options.Fps, region), Options);
         foreach (string argument in arguments)
             info.ArgumentList.Add(argument);
         return info;
@@ -120,7 +135,7 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        string[] arguments = ["-hide_banner", "-loglevel", "error", "-nostdin", .. DesktopDuplicationInput(options.Fps, output),
+        string[] arguments = ["-hide_banner", "-loglevel", "error", "-nostdin", .. DesktopDuplicationInput(Options.Fps, output),
             "-vf", DownloadFrames, "-frames:v", "1", "-f", "null", "-"];
         foreach (string argument in arguments)
             probe.ArgumentList.Add(argument);
