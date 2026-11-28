@@ -18,6 +18,10 @@ namespace AireCast.App;
 internal sealed class ParsecDriverSetup : IExtendSetup
 {
     private const string Package = "Parsec.ParsecVDD";
+
+    // La versión probada con AireCast. La interfaz del controlador no es oficial: antes de subirla, probar
+    // «Ampliar» con la nueva.
+    private const string Version = "0.45.0.0";
     private const string ManualPage = "https://github.com/nomi-san/parsec-vdd";
 
     public string Explanation =>
@@ -36,7 +40,7 @@ internal sealed class ParsecDriverSetup : IExtendSetup
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
         };
-        foreach (string argument in new[] { "install", "--id", Package, "--exact", "--source", "winget",
+        foreach (string argument in new[] { "install", "--id", Package, "--exact", "--version", Version, "--source", "winget",
             "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" })
         {
             info.ArgumentList.Add(argument);
