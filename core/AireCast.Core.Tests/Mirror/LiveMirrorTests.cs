@@ -115,6 +115,83 @@ public class LiveMirrorTests
         Assert.Equal(afterSession, source.SessionWasOpen);
     }
 
+    [Fact]
+    public async Task AnInterruptedCaptureResumesWithoutBeingClosed()
+    {
+        await using var receiver = new FakeReceiver();
+        receiver.Start();
+        var device = new AirPlayDevice
+        {
+            Id = "tv",
+            Identifiers = ["tv"],
+            Name = "TV de prueba",
+            Address = IPAddress.Loopback,
+            Port = receiver.Port,
+            Properties = new Dictionary<string, string> { ["features"] = "0x0,0x40" }, // HomeKit
+        };
+        var source = new InterruptedSource();
+        var live = new LiveMirror(source.Options, NetworkProfile.Normal);
+        var callbacks = new MirrorCallbacks { AskCode = (_, _) => Task.FromResult("") };
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => MirrorController.RunAsync(device, FakeReceiver.Credentials, live,
+            _ => source, "ffmpeg", callbacks, withAudio: false, ct: stop.Token));
+
+        // Interrumpida, luego otro error mientras dura, y a la tercera termina la prueba.
+        Assert.Equal(3, source.Starts);
+        Assert.Equal(1, source.Opens);
+        Assert.Equal(1, source.Closes); // solo al terminar
+    }
+
+    [Fact]
+    public void OnlyLosingAccessToTheScreenCountsAsAnInterruption()
+    {
+        var source = new WindowsScreenSource(VideoOptions.Create());
+
+        Assert.True(source.WasInterrupted("FFmpeg terminó: [Parsed_ddagrab_0 @ 0001] AcquireNextFrame failed: 887a0026"));
+        // El que daba al bloquear la sesión con la pantalla ampliada.
+        Assert.True(source.WasInterrupted("FFmpeg terminó: [Parsed_ddagrab_0 @ 0001] DDA ReleaseFrame failed!\n[in#0/lavfi @ 0002] Error during demuxing: Generic error in an external library"));
+        Assert.False(source.WasInterrupted("FFmpeg terminó: Unknown encoder"));
+    }
+
+    /// <summary>Un «codificador» que falla enseguida: primero como al perder la pantalla, luego con otro error.</summary>
+    private sealed class InterruptedSource : IScreenSource
+    {
+        public VideoOptions Options { get; } = VideoOptions.Create("720p", 30);
+
+        public string Name => "interrumpida";
+
+        public int Starts { get; private set; }
+
+        public int Opens { get; private set; }
+
+        public int Closes { get; private set; }
+
+        public Task OpenAsync(CancellationToken ct)
+        {
+            Opens++;
+            return Task.CompletedTask;
+        }
+
+        public bool WasInterrupted(string error) => error.Contains("perdida");
+
+        public System.Diagnostics.ProcessStartInfo Encoder(string ffmpeg)
+        {
+            if (++Starts == 3)
+                throw new NotSupportedException("fin de la prueba");
+            string error = Starts == 1 ? "perdida" : "otro";
+            return OperatingSystem.IsWindows()
+                ? new("cmd.exe", $"/c echo {error} 1>&2")
+                : new("/bin/sh", ["-c", $"echo {error} >&2"]);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Closes++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>Anota si la TV ya tenía la sesión montada al abrir la captura, y termina ahí.</summary>
     private sealed class OpeningProbe(FakeReceiver receiver, bool afterSession) : IScreenSource
     {

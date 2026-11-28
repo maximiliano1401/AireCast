@@ -26,6 +26,12 @@ public interface IScreenSource : IAsyncDisposable
     ProcessStartInfo Encoder(string ffmpeg);
 
     /// <summary>
+    /// Si ese error de FFmpeg es una interrupción pasajera del sistema: basta con volver a llamar a
+    /// <see cref="Encoder"/>, sin cerrar la captura.
+    /// </summary>
+    bool WasInterrupted(string error) => false;
+
+    /// <summary>
     /// Adapta esta captura a otros ajustes sin cerrarla, si puede: así un cambio de fps o de GPU no vuelve a
     /// pedir permiso ni crea otro monitor virtual. Devuelve false si hay que abrir una captura nueva.
     /// </summary>
@@ -67,6 +73,19 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
 
     private ParsecVirtualDisplay? _display;
+
+    // Si ddagrab ya funcionó, no se vuelve a probar: durante una interrupción la prueba fallaría y la captura
+    // se quedaría en gdigrab.
+    private bool _duplicationWorks;
+
+    /// <summary>
+    /// Windows retira el acceso a la pantalla al cambiar la resolución o los monitores, con el aviso de
+    /// administrador o al bloquear la sesión. ddagrab lo cuenta de dos formas, según dónde le pille:
+    /// DXGI_ERROR_ACCESS_LOST (887a0026) al pedir un fotograma, o un fallo al soltarlo (visto al bloquear
+    /// con la pantalla ampliada).
+    /// </summary>
+    public bool WasInterrupted(string error) => error.Contains("887a0026", StringComparison.OrdinalIgnoreCase)
+        || error.Contains("DDA ReleaseFrame failed", StringComparison.Ordinal);
 
     public VideoOptions Options { get; private set; } = options;
 
@@ -124,7 +143,8 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
             output = WindowsDisplays.DxgiOutputIndex(monitor.Source);
             region = (monitor.X, monitor.Y, monitor.Width, monitor.Height);
         }
-        bool duplication = output is { } index && CanDuplicateDesktop(encoder.Ffmpeg, index);
+        bool duplication = output is { } index && (_duplicationWorks || CanDuplicateDesktop(encoder.Ffmpeg, index));
+        _duplicationWorks |= duplication;
         Name = $"{(duplication ? "ddagrab" : "gdigrab")}{(region is null ? "" : " del monitor virtual")} y {encoder.Name}";
         string[] arguments = duplication
             ? encoder.Arguments(DesktopDuplicationInput(Options.Fps, output!.Value), Options, DownloadFrames)

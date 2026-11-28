@@ -30,6 +30,11 @@ public static class MirrorController
     private static readonly TimeSpan CaptureRetryDelay = TimeSpan.FromMilliseconds(700);
     private const int CaptureRetries = 2;
 
+    // Si el sistema interrumpe la captura, se reanuda durante este rato (~1 min): un aviso de administrador
+    // o un bloqueo corto duran más que un arranque.
+    private static readonly TimeSpan CaptureResumeDelay = TimeSpan.FromSeconds(1);
+    private const int CaptureResumes = 60;
+
     /// <summary>
     /// Duplica hasta que se cancela; devuelve los fotogramas enviados. Con <paramref name="network"/>
     /// «inestable», el audio sale con más margen y el vídeo se retrasa lo mismo (ver <see cref="NetworkProfile"/>).
@@ -96,24 +101,43 @@ public static class MirrorController
             if (network is { AudioMarginMs: > 0 })
                 callbacks.Log?.Invoke(DescribeNetwork(device, session));
 
-            int retries = 0;
+            int retries = 0, resumes = 0;
             while (true)
             {
                 using var video = CancellationTokenSource.CreateLinkedTokenSource(ct, videoChanged);
-                System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
-                callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
-                callbacks.Started?.Invoke();
-                var started = System.Diagnostics.Stopwatch.StartNew();
+                var started = new System.Diagnostics.Stopwatch();
                 try
                 {
+                    System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
+                    if (resumes == 0)
+                        callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
+                    callbacks.Started?.Invoke();
+                    started.Start();
                     frames += await VideoEncoder.RunAsync(encoder, session,
                         sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
                 }
-                catch (IOException ex) when (started.Elapsed < CaptureStartWindow && retries < CaptureRetries && !ct.IsCancellationRequested)
+                catch (IOException ex) when (!ct.IsCancellationRequested)
                 {
+                    // Tras un rato funcionando, una interrupción nueva vuelve a tener todos sus intentos.
+                    if (started.Elapsed >= CaptureStartWindow)
+                        retries = resumes = 0;
+
+                    // El sistema ha quitado el acceso a la pantalla: se reanuda con la misma captura, así que
+                    // el monitor virtual y sus ventanas siguen ahí. Mientras dura, el error puede ser otro.
+                    if ((resumes > 0 || source.WasInterrupted(ex.Message)) && resumes < CaptureResumes)
+                    {
+                        if (resumes++ == 0)
+                            callbacks.Log?.Invoke($"El sistema interrumpió la captura ({ex.Message.Split('\n')[0].Trim()}); reanudando…");
+                        await Task.Delay(CaptureResumeDelay, ct);
+                        continue;
+                    }
+
+                    if (started.Elapsed >= CaptureStartWindow || retries >= CaptureRetries)
+                        throw;
                     // Al crear o quitar el monitor virtual, el escritorio reordena las pantallas y PipeWire puede
                     // no encontrar todavía el flujo («target not found»). Se reintenta con una captura nueva.
                     retries++;
+                    resumes = 0;
                     callbacks.Log?.Invoke($"La captura no arrancó ({ex.Message.Split('\n')[0]}); reintentando…");
                     await Task.Delay(CaptureRetryDelay, ct);
                     await source.DisposeAsync();
@@ -121,7 +145,7 @@ public static class MirrorController
                     await source.OpenAsync(ct);
                     continue;
                 }
-                retries = 0;
+                retries = resumes = 0;
                 if (ct.IsCancellationRequested)
                     break;
 
