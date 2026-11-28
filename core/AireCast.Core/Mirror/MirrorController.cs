@@ -74,8 +74,10 @@ public static class MirrorController
         try
         {
             // Primero la captura: en Wayland el escritorio puede pedir permiso, y la TV no debe esperar.
-            await source.OpenAsync(ct);
+            if (!source.OpensAfterSession)
+                await source.OpenAsync(ct);
 
+            callbacks.Log?.Invoke($"Conectando con «{device.Name}»…");
             using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
             var client = new AirPlayClient(connection) { AskCode = callbacks.AskCode };
             await client.AuthenticateAsync(device, credentials, ct);
@@ -83,6 +85,13 @@ public static class MirrorController
             LinuxAudioCap.RestoreLeftovers();
             PcmBuffer? pcm = withAudio ? new PcmBuffer() : null;
             await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
+            callbacks.Log?.Invoke("Sesión abierta con la TV");
+            // El monitor virtual de Windows, ahora: la TV ya ha aceptado y, si pedía un código, ya está puesto.
+            if (source.OpensAfterSession)
+            {
+                callbacks.Log?.Invoke("Preparando la pantalla ampliada…");
+                await source.OpenAsync(ct);
+            }
             await using AudioCapture? capture = await StartAudioAsync(session, pcm, callbacks, ct);
             if (network is { AudioMarginMs: > 0 })
                 callbacks.Log?.Invoke(DescribeNetwork(device, session));

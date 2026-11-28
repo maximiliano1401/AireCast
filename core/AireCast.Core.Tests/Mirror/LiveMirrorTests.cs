@@ -88,6 +88,55 @@ public class LiveMirrorTests
         Assert.Equal(2, started);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheCaptureOpensBeforeOrAfterTheSessionAsItAsks(bool afterSession)
+    {
+        await using var receiver = new FakeReceiver();
+        receiver.Start();
+        var device = new AirPlayDevice
+        {
+            Id = "tv",
+            Identifiers = ["tv"],
+            Name = "TV de prueba",
+            Address = IPAddress.Loopback,
+            Port = receiver.Port,
+            Properties = new Dictionary<string, string> { ["features"] = "0x0,0x40" }, // HomeKit
+        };
+        var source = new OpeningProbe(receiver, afterSession);
+        var live = new LiveMirror(source.Options, NetworkProfile.Normal);
+        var callbacks = new MirrorCallbacks { AskCode = (_, _) => Task.FromResult("") };
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        await Assert.ThrowsAsync<IOException>(() => MirrorController.RunAsync(device, FakeReceiver.Credentials, live,
+            _ => source, "ffmpeg", callbacks, withAudio: false, ct: stop.Token));
+
+        Assert.Equal(afterSession, source.SessionWasOpen);
+    }
+
+    /// <summary>Anota si la TV ya tenía la sesión montada al abrir la captura, y termina ahí.</summary>
+    private sealed class OpeningProbe(FakeReceiver receiver, bool afterSession) : IScreenSource
+    {
+        public VideoOptions Options { get; } = VideoOptions.Create("720p", 30);
+
+        public string Name => "sonda";
+
+        public bool OpensAfterSession => afterSession;
+
+        public bool? SessionWasOpen { get; private set; }
+
+        public Task OpenAsync(CancellationToken ct)
+        {
+            SessionWasOpen = receiver.VideoStream is not null;
+            throw new IOException("fin de la prueba");
+        }
+
+        public System.Diagnostics.ProcessStartInfo Encoder(string ffmpeg) => throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     /// <summary>Espera la condición; si el duplicado termina antes, muestra su error en vez de esperar en vano.</summary>
     private static async Task WaitUntil(Func<bool> condition, Task mirror)
     {

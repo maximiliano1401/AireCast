@@ -17,6 +17,12 @@ public interface IScreenSource : IAsyncDisposable
     /// <summary>Prepara la captura: en Wayland el escritorio puede pedir permiso.</summary>
     Task OpenAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Si abrirla cambia el escritorio sin preguntar nada: entonces se abre con la TV ya conectada, para no
+    /// tocarlo si la conexión falla o aún falta el código. Si pide permiso, se abre antes de conectar.
+    /// </summary>
+    bool OpensAfterSession => false;
+
     ProcessStartInfo Encoder(string ffmpeg);
 
     /// <summary>
@@ -81,6 +87,8 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
             ];
         return ["-f", "gdigrab", "-framerate", fps.ToString(CultureInfo.InvariantCulture), .. area, "-i", "desktop"];
     }
+
+    public bool OpensAfterSession => Options.Extend;
 
     /// <summary>Al ampliar, crea el monitor virtual. Se quita al cerrar la captura.</summary>
     public async Task OpenAsync(CancellationToken ct)
