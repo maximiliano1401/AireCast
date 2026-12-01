@@ -53,27 +53,6 @@
             </Border>
           </StackPanel>
 
-          <Border x:Name="PairPanel" Classes="group" Padding="16" IsVisible="False">
-            <StackPanel Spacing="12">
-              <TextBlock x:Name="PairTitle" Classes="headline" TextWrapping="Wrap" TextTrimming="None" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBox x:Name="PinBox" MaxLength="4" PlaceholderText="PIN de la TV" HorizontalContentAlignment="Center"
-                         TextInputOptions.ContentType="Digits" KeyDown="OnPinKey" />
-                <Button x:Name="PinButton" Grid.Column="1" Classes="primary compact" Content="Emparejar" Click="OnPair" />
-              </Grid>
-            </StackPanel>
-          </Border>
-
-          <Border x:Name="CodePanel" Classes="group" Padding="16" IsVisible="False">
-            <StackPanel Spacing="12">
-              <TextBlock x:Name="CodeText" Classes="row" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBox x:Name="CodeBox" MaxLength="4" PlaceholderText="Código" HorizontalContentAlignment="Center"
-                         TextInputOptions.ContentType="Digits" KeyDown="OnCodeKey" />
-                <Button Grid.Column="1" Classes="primary compact" Content="Conectar" Click="OnCode" />
-              </Grid>
-            </StackPanel>
-          </Border>
         </StackPanel>
       </ScrollViewer>
 
@@ -202,6 +181,42 @@
       <Border Grid.Row="1" Classes="group" Margin="16,12,16,16">
         <TextBox x:Name="LogBox" Classes="log" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
       </Border>
+    </Grid>
+
+    <!-- El PIN y el código, sobre todo lo demás: debajo de una lista larga de televisores habría que
+         desplazarse para encontrarlos. El fondo atenuado no se cierra al tocarlo, para no perder el PIN. -->
+    <Grid x:Name="PromptLayer" Background="#66000000">
+      <Grid.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+          <Binding ElementName="PairPanel" Path="IsVisible" />
+          <Binding ElementName="CodePanel" Path="IsVisible" />
+        </MultiBinding>
+      </Grid.IsVisible>
+      <Panel Margin="20" MaxWidth="400" VerticalAlignment="Center">
+        <Border x:Name="PairPanel" Classes="group prompt" Padding="20" IsVisible="False">
+          <StackPanel Spacing="12">
+            <TextBlock x:Name="PairTitle" Classes="headline" TextWrapping="Wrap" TextTrimming="None" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="PinBox" MaxLength="4" PlaceholderText="PIN de la TV" HorizontalContentAlignment="Center"
+                       TextInputOptions.ContentType="Digits" KeyDown="OnPinKey" />
+              <Button x:Name="PinButton" Grid.Column="1" Classes="primary compact" Content="Emparejar" Click="OnPair" />
+            </Grid>
+            <Button Classes="text" Content="Cancelar" HorizontalAlignment="Center" Click="OnCancelPair" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="CodePanel" Classes="group prompt" Padding="20" IsVisible="False">
+          <StackPanel Spacing="12">
+            <TextBlock x:Name="CodeText" Classes="row" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="CodeBox" MaxLength="4" PlaceholderText="Código" HorizontalContentAlignment="Center"
+                       TextInputOptions.ContentType="Digits" KeyDown="OnCodeKey" />
+              <Button Grid.Column="1" Classes="primary compact" Content="Conectar" Click="OnCode" />
+            </Grid>
+            <Button Classes="text" Content="Cancelar" HorizontalAlignment="Center" Click="OnCancelCode" />
+          </StackPanel>
+        </Border>
+      </Panel>
     </Grid>
   </Panel>
 </UserControl>

@@ -152,7 +152,11 @@ public partial class MainView : UserControl
     /// </summary>
     private void OnBackRequested(object? sender, RoutedEventArgs e)
     {
-        if (LogPage.IsVisible)
+        if (CodePanel.IsVisible)
+            CancelCode();
+        else if (PairPanel.IsVisible)
+            CancelPairing();
+        else if (LogPage.IsVisible)
             LogPage.IsVisible = false;
         else if (SettingsPage.IsVisible)
             SettingsPage.IsVisible = false;
@@ -418,6 +422,16 @@ public partial class MainView : UserControl
 
     private async void OnPair(object? sender, RoutedEventArgs e) => await FinishPairingAsync();
 
+    private void OnCancelPair(object? sender, RoutedEventArgs e) => CancelPairing();
+
+    /// <summary>Sin emparejar no se puede compartir con esa TV: se deja sin elegir.</summary>
+    private void CancelPairing()
+    {
+        ClosePairing();
+        DeviceList.SelectedItem = null;
+        SetStatus("");
+    }
+
     private async void OnPinKey(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
@@ -484,6 +498,16 @@ public partial class MainView : UserControl
     }
 
     private void OnCode(object? sender, RoutedEventArgs e) => SendCode();
+
+    private void OnCancelCode(object? sender, RoutedEventArgs e) => CancelCode();
+
+    /// <summary>Sin el código la TV no deja seguir: se detiene la conexión.</summary>
+    private void CancelCode()
+    {
+        CodePanel.IsVisible = false;
+        SetStatus("Deteniendo…");
+        _mirror?.Cancel();
+    }
 
     private void OnCodeKey(object? sender, KeyEventArgs e)
     {

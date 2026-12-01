@@ -193,6 +193,11 @@
     </Style>
 
     <!-- Grupos de celdas («inset grouped») -->
+    <!-- Ventana del PIN y del código, sobre un fondo atenuado. -->
+    <Style Selector="Border.prompt">
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="BoxShadow" Value="0 8 30 0 #40000000" />
+    </Style>
     <Style Selector="Border.group">
       <Setter Property="Background" Value="{DynamicResource Surface}" />
       <Setter Property="CornerRadius" Value="12" />
