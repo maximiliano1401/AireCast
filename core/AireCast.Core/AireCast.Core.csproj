@@ -15,4 +15,8 @@
     <InternalsVisibleTo Include="AireCast.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Los textos de cada idioma (ver Localization/Texts.cs). -->
+    <EmbeddedResource Include="Localization\*.json" LogicalName="AireCast.Core.Localization.%(Filename).json" />
+  </ItemGroup>
 </Project>

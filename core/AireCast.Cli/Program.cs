@@ -6,6 +6,9 @@ using AireCast.Core.Mirror;
 using AireCast.Core.Net;
 using AireCast.Core.Pairing;
 
+// Las mismas credenciales cifradas que la app: la clave está en el llavero del sistema.
+CredentialStore.KeyStore = KeyStores.ForThisSystem();
+
 try
 {
     return args switch

@@ -4,6 +4,8 @@
 
 Duplica la pantalla de tu PC o tu teléfono en televisores y receptores AirPlay, con audio. Funciona en Windows, Linux y Android.
 
+Disponible en español, inglés y chino.
+
 Probado en Windows 11, Fedora y Linux Mint, con Apple TV 3, Apple TV 4K y Roku.
 
 ## Instalar

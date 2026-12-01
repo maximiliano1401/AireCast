@@ -3,6 +3,7 @@ using AireCast.Core.Audio;
 using AireCast.Core.Discovery;
 using AireCast.Core.Net;
 using AireCast.Core.Pairing;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -89,14 +90,14 @@ public static class MirrorController
                     frames += await RunConnectionAsync(device, credentials, live, network, capture, createSource, ffmpeg,
                         tracked, withAudio, connection.Token);
                     if (!ct.IsCancellationRequested)
-                        callbacks.Log?.Invoke("Reconectando para aplicar la red elegida…");
+                        callbacks.Log?.Invoke(Texts.Get("mirror.reconnectNetwork"));
                 }
                 catch (Exception ex) when (ConnectionLostException.IsLost(ex) && streamed && reconnects < Reconnects
                     && !ct.IsCancellationRequested)
                 {
                     // Solo si ya se estaba transmitiendo: un fallo al conectar la primera vez se muestra tal cual.
                     if (reconnects++ == 0)
-                        callbacks.Log?.Invoke($"{ex.Message.Split('\n')[0]}. Reconectando…");
+                        callbacks.Log?.Invoke(Texts.Format("mirror.reconnecting", ex.Message.Split('\n')[0]));
                     callbacks.Reconnecting?.Invoke();
                     await Task.Delay(ReconnectDelay, ct);
                 }
@@ -145,7 +146,7 @@ public static class MirrorController
         IScreenSource source = capture.Source!;
         try
         {
-            callbacks.Log?.Invoke($"Conectando con «{device.Name}»…");
+            callbacks.Log?.Invoke(Texts.Format("mirror.connecting", device.Name));
             using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
             var client = new AirPlayClient(connection) { AskCode = callbacks.AskCode };
             await client.AuthenticateAsync(device, credentials, ct);
@@ -153,11 +154,11 @@ public static class MirrorController
             LinuxAudioCap.RestoreLeftovers();
             PcmBuffer? pcm = withAudio ? new PcmBuffer() : null;
             await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
-            callbacks.Log?.Invoke("Sesión abierta con la TV");
+            callbacks.Log?.Invoke(Texts.Get("mirror.sessionOpen"));
             // El monitor virtual de Windows, ahora: la TV ya ha aceptado y, si pedía un código, ya está puesto.
             if (openAfterSession)
             {
-                callbacks.Log?.Invoke("Preparando la pantalla ampliada…");
+                callbacks.Log?.Invoke(Texts.Get("mirror.preparingExtended"));
                 await source.OpenAsync(ct);
             }
             await using AudioCapture? audio = await StartAudioAsync(session, pcm, callbacks, ct);
@@ -173,11 +174,11 @@ public static class MirrorController
                 {
                     System.Diagnostics.ProcessStartInfo encoder = source.Encoder(ffmpeg);
                     if (resumes == 0)
-                        callbacks.Log?.Invoke($"Duplicando en «{device.Name}» a {source.Options.Fps} fps con {source.Name}");
+                        callbacks.Log?.Invoke(Texts.Format("mirror.streaming", device.Name, source.Options.Fps, source.Name));
                     callbacks.Started?.Invoke();
                     started.Start();
                     frames += await VideoEncoder.RunAsync(encoder, session,
-                        sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
+                        sent => callbacks.Log?.Invoke(Texts.Format("mirror.framesSent", sent)), source.Options.Fps * 2, video.Token);
                 }
                 catch (IOException ex) when (!ct.IsCancellationRequested && ex is not ConnectionLostException)
                 {
@@ -190,7 +191,7 @@ public static class MirrorController
                     if ((resumes > 0 || source.WasInterrupted(ex.Message)) && resumes < CaptureResumes)
                     {
                         if (resumes++ == 0)
-                            callbacks.Log?.Invoke($"El sistema interrumpió la captura ({ex.Message.Split('\n')[0].Trim()}); reanudando…");
+                            callbacks.Log?.Invoke(Texts.Format("mirror.captureInterrupted", ex.Message.Split('\n')[0].Trim()));
                         await Task.Delay(CaptureResumeDelay, ct);
                         if (source.ReopensAfterInterruption)
                             source = await ReopenAsync(device, options, capture, createSource, ct) ?? source;
@@ -203,7 +204,7 @@ public static class MirrorController
                     // no encontrar todavía el flujo («target not found»). Se reintenta con una captura nueva.
                     retries++;
                     resumes = 0;
-                    callbacks.Log?.Invoke($"La captura no arrancó ({ex.Message.Split('\n')[0]}); reintentando…");
+                    callbacks.Log?.Invoke(Texts.Format("mirror.captureRetry", ex.Message.Split('\n')[0]));
                     await Task.Delay(CaptureRetryDelay, ct);
                     await source.DisposeAsync();
                     capture.Source = null;
@@ -219,7 +220,7 @@ public static class MirrorController
                 // Cambió la imagen: otra captura y otro codificador, con la misma conexión. La TV recibe
                 // la configuración del códec nueva antes del primer fotograma.
                 callbacks.Applying?.Invoke();
-                callbacks.Log?.Invoke("Aplicando los cambios de imagen…");
+                callbacks.Log?.Invoke(Texts.Get("mirror.applying"));
                 (options, videoChanged) = live.CurrentVideo();
                 CheckLegacy(device, options);
                 if (!await source.TryReuseAsync(options, ct))
@@ -232,7 +233,7 @@ public static class MirrorController
                 }
             }
             if (session.ResentAudioPackets > 0)
-                callbacks.Log?.Invoke($"Paquetes de audio reenviados: {session.ResentAudioPackets}");
+                callbacks.Log?.Invoke(Texts.Format("mirror.audioResent", session.ResentAudioPackets));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -293,37 +294,37 @@ public static class MirrorController
     private static void CheckLegacy(AirPlayDevice device, VideoOptions options)
     {
         if (!device.UsesHomeKit && !options.FitsLegacyReceiver && !options.Extend)
-            throw new ArgumentException("Este Apple TV admite hasta 1080p: elige 720p o 1080p");
+            throw new ArgumentException(Texts.Get("mirror.legacyLimit"));
     }
 
     /// <summary>Lo que hizo el perfil «inestable» en esta sesión, para el registro.</summary>
     private static string DescribeNetwork(AirPlayDevice device, MirrorSession session)
     {
         if (!device.UsesHomeKit)
-            return "Red inestable: sin efecto en este Apple TV, que ya lleva su propio ajuste";
+            return Texts.Get("network.legacyNoEffect");
         if (session.AudioLatency is not { } latency)
-            return "Red inestable: sin audio, no hay nada que ajustar";
+            return Texts.Get("network.noAudio");
         return session.VideoDelay > TimeSpan.Zero
-            ? $"Red inestable: el audio sale con {latency.TotalMilliseconds:F0} ms de margen y el vídeo se retrasa {session.VideoDelay.TotalMilliseconds:F0} ms"
-            : $"Red inestable: esta TV ya usa {latency.TotalMilliseconds:F0} ms de margen para el audio";
+            ? Texts.Format("network.delayed", latency.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture), session.VideoDelay.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture))
+            : Texts.Format("network.alreadyMargin", latency.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static async Task<AudioCapture?> StartAudioAsync(MirrorSession session, PcmBuffer? pcm, MirrorCallbacks callbacks, CancellationToken ct)
     {
         if (!session.HasAudio || pcm is null)
         {
-            callbacks.Log?.Invoke("Audio: no disponible, solo vídeo");
+            callbacks.Log?.Invoke(Texts.Get("audio.unavailable"));
             return null;
         }
         try
         {
             AudioCapture? capture = await AudioCapture.StartAsync(pcm, muteLocal: true, ct);
-            callbacks.Log?.Invoke(capture is null ? "Audio: sin captura en este sistema, va silencio" : "Audio: activo");
+            callbacks.Log?.Invoke(capture is null ? Texts.Get("audio.noCapture") : Texts.Get("audio.active"));
             return capture;
         }
         catch (IOException ex)
         {
-            callbacks.Log?.Invoke($"Audio: {ex.Message}. Sigue solo con vídeo");
+            callbacks.Log?.Invoke(Texts.Format("audio.failedVideoOnly", ex.Message));
             return null;
         }
     }

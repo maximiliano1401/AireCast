@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using AireCast.Core.Localization;
 
 namespace AireCast.Ui;
 
@@ -17,6 +18,8 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // El idioma, antes de crear ninguna vista: sus textos se leen al construirlas.
+        Core.Localization.Texts.Use(AppSettings.Load().Language);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.MainWindow = new MainWindow();
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)

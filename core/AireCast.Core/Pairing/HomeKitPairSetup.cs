@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Security.Cryptography;
 using System.Text;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Pairing;
 
@@ -43,7 +44,7 @@ public sealed class HomeKitPairSetup
     public byte[] Message5(byte[] message4)
     {
         if (Tlv8.Read(message4).ContainsKey(Tlv8.Error))
-            throw new PairingException("PIN incorrecto");
+            throw new PairingException(Texts.Get("pair.wrongPin"));
 
         byte[] signSeed = PairCrypto.Hkdf("Pair-Setup-Controller-Sign-Salt", "Pair-Setup-Controller-Sign-Info", _sessionKey);
         _encryptKey = PairCrypto.Hkdf("Pair-Setup-Encrypt-Salt", "Pair-Setup-Encrypt-Info", _sessionKey);
@@ -70,6 +71,6 @@ public sealed class HomeKitPairSetup
     private static void ThrowOnError(Dictionary<byte, byte[]> data)
     {
         if (data.TryGetValue(Tlv8.Error, out byte[]? error))
-            throw new PairingException($"La TV rechazó el emparejamiento (código {Convert.ToHexString(error)})");
+            throw new PairingException(Texts.Format("pair.rejectedCode", Convert.ToHexString(error)));
     }
 }

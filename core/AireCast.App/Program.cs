@@ -17,6 +17,8 @@ internal static class Program
         if (args.FirstOrDefault() == LinuxAudioCap.Argument)
             return LinuxAudioCap.Run(args[1..]);
         Ui.App.Platform = new DesktopPlatform();
+        // Las credenciales se cifran con una clave guardada en el llavero del sistema.
+        Core.Pairing.CredentialStore.KeyStore = Core.Pairing.KeyStores.ForThisSystem();
         // El acceso directo «Compartir en la última TV».
         Ui.App.ShareOnStart = args.Contains(ShareArgument);
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

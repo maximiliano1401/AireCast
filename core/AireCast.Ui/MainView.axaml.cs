@@ -17,6 +17,7 @@ using Avalonia.Input;
 using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using AireCast.Core.Localization;
 
 namespace AireCast.Ui;
 
@@ -25,9 +26,9 @@ public sealed record DeviceRow(AirPlayDevice Device, bool Paired)
 {
     public string Name => Device.Name.Replace(' ', ' ');
     public string Details => HasState ? $"{Device.Model} · {State}" : Device.Model;
-    public string State => !Device.SupportsVideo ? "Solo audio"
-        : Device.NeedsPairing ? (Paired ? "Emparejado" : "PIN")
-        : Device.NeedsPassword ? "Contraseña" : "";
+    public string State => !Device.SupportsVideo ? Texts.Get("device.audioOnly")
+        : Device.NeedsPairing ? Texts.Get(Paired ? "device.paired" : "device.pin")
+        : Device.NeedsPassword ? Texts.Get("ui.password") : "";
     public bool HasState => State.Length > 0;
     public bool Ready => Device.SupportsVideo && (!Device.NeedsPairing || Paired);
 }
@@ -38,29 +39,27 @@ public partial class MainView : UserControl
     private const int CodeLength = 4;
     private const int PasswordMaxLength = 64;
     private static readonly TimeSpan ScanTime = TimeSpan.FromSeconds(5);
-    private static readonly Dictionary<string, string> ResolutionNames = new()
+    // Por instancia: los nombres dependen del idioma, que se elige al arrancar.
+    private readonly Dictionary<string, string> ResolutionNames = new()
     {
         ["720p"] = "720p",
         ["1080p"] = "1080p",
         ["1440p"] = "1440p",
         ["2160p"] = "4K",
-        ["native"] = "Nativa",
+        ["native"] = Texts.Get("res.native"),
     };
 
-    private static readonly Dictionary<string, string> NetworkNames = new()
+    private readonly Dictionary<string, string> NetworkNames = new()
     {
-        ["normal"] = "Buena",
-        ["unstable"] = "Inestable",
+        ["normal"] = Texts.Get("net.good"),
+        ["unstable"] = Texts.Get("net.unstable"),
     };
 
-    private static readonly string UnstableNetworkHint =
-        $"Si el sonido se entrecorta (Wi-Fi saturado o en 2,4 GHz), prueba «Inestable»: da {NetworkProfile.UnstableAudioMarginMs} ms de margen al audio y retrasa el vídeo lo mismo, para que sigan sincronizados. Con «Buena» no cambia nada.";
-    private const string LegacyNetworkHint = "Este Apple TV no usa esta opción, porque ya lleva su propio ajuste: tu elección se guarda para las demás TVs.";
-
-    private const string AllResolutionsHint =
-        "«Nativa» usa la de esta pantalla, sin escalar: es la más nítida. Por encima de 1080p (también la nativa si tu pantalla es mayor) hace falta un receptor que lo admita, como el Apple TV 4K.";
-    private const string LegacyResolutionsHint = "Este Apple TV admite hasta 1080p.";
-    private const string ScaledResolutionsHint = "Más resolución se ve más nítido, pero necesita una red mejor.";
+    private static string UnstableNetworkHint => Texts.Format("hint.unstableNetwork", NetworkProfile.UnstableAudioMarginMs);
+    private static string LegacyNetworkHint => Texts.Get("hint.legacyNetwork");
+    private static string AllResolutionsHint => Texts.Get("hint.allResolutions");
+    private static string LegacyResolutionsHint => Texts.Get("hint.legacyResolutions");
+    private static string ScaledResolutionsHint => Texts.Get("hint.scaledResolutions");
 
     private readonly IMirrorPlatform _platform = App.Platform;
     private readonly CancellationTokenSource _closing = new();
@@ -185,6 +184,9 @@ public partial class MainView : UserControl
         HardwareRow.IsVisible = _platform.CanChooseEncoder;
         HardwareSwitch.IsChecked = settings.Hardware;
         ShareOnOpenSwitch.IsChecked = settings.ShareOnOpen;
+        _languages = [("auto", Texts.Get("ui.languageAuto")), .. Texts.Languages];
+        LanguageBox.ItemsSource = _languages.Select(language => language.Name).ToList();
+        LanguageBox.SelectedIndex = Math.Max(0, _languages.FindIndex(language => language.Code == settings.Language));
         _lastDevice = settings.LastDevice;
         _extendChosen = settings.Extend;
         ExtendModeButton.IsChecked = settings.Extend;
@@ -237,6 +239,14 @@ public partial class MainView : UserControl
 
     private void OnShareOnOpenChanged(object? sender, RoutedEventArgs e) => SaveSettings();
 
+    /// <summary>«Automático» y los idiomas con traducción, con su nombre en ese idioma.</summary>
+    private List<(string Code, string Name)> _languages = [];
+
+    private string SelectedLanguage => LanguageBox.SelectedIndex is >= 0 and var index && index < _languages.Count ? _languages[index].Code : "auto";
+
+    /// <summary>Se guarda y se aplica al volver a abrir: cambiar todos los textos en caliente no compensa.</summary>
+    private void OnLanguageChanged(object? sender, SelectionChangedEventArgs e) => SaveSettings();
+
     /// <summary>
     /// El modo elegido, recordado aparte: al tocar un botón, Avalonia lo marca y avisa antes de desmarcar el
     /// otro, así que en ese momento los dos están marcados y su estado no sirve para saber cuál se eligió.
@@ -261,7 +271,7 @@ public partial class MainView : UserControl
     {
         ExtendSetupCard.IsVisible = ExtendNeedsSetup;
         if (_platform.ExtendSetup is { } setup)
-            ExtendSetupText.Text = Mirroring ? $"{setup.Explanation} Detén la transmisión para instalarlo." : setup.Explanation;
+            ExtendSetupText.Text = Mirroring ? Texts.Format("setup.stopToInstall", setup.Explanation) : setup.Explanation;
         InstallButton.IsEnabled = !_installing && !Mirroring;
         UpdateShareButton();
     }
@@ -275,7 +285,7 @@ public partial class MainView : UserControl
             return;
         _installing = true;
         UpdateExtendSetup();
-        SetStatus("Instalando el controlador… Acepta el aviso de Windows si aparece.");
+        SetStatus(Texts.Get("setup.installing"));
         try
         {
             await Task.Run(() => setup.InstallAsync(LogFromAnyThread, _closing.Token));
@@ -284,8 +294,8 @@ public partial class MainView : UserControl
                 await Task.Delay(500, _closing.Token);
             await RefreshExtendAsync();
             SetStatus(_canExtend
-                ? "Controlador instalado. Ya puedes ampliar."
-                : "Instalado, pero Windows aún no lo muestra: reinicia el equipo.");
+                ? Texts.Get("setup.installed")
+                : Texts.Get("setup.restart"));
         }
         catch (OperationCanceledException)
         {
@@ -315,7 +325,7 @@ public partial class MainView : UserControl
         if (sender is not RadioButton { IsChecked: true } button)
             return;
         _extendChosen = button == ExtendModeButton;
-        Log($"Modo elegido: {(_extendChosen ? "ampliar" : "duplicar")}");
+        Log(Texts.Format("log.modeChosen", Texts.Get(_extendChosen ? "log.extendMode" : "log.mirrorMode")));
         // Al cargar los ajustes todavía no se sabe si se puede ampliar: de eso se ocupa Loaded.
         if (_loadingSettings)
             return;
@@ -340,12 +350,12 @@ public partial class MainView : UserControl
         if (_loadingSettings || ResolutionBox.SelectedItem is null || FpsBox.SelectedItem is null || NetworkBox.SelectedItem is null)
             return;
         new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, _extendChosen,
-            ShareOnOpenSwitch.IsChecked == true, _lastDevice).Save();
+            ShareOnOpenSwitch.IsChecked == true, _lastDevice, SelectedLanguage).Save();
         // En plena transmisión se aplican ya: la imagen sin cortar, la red reconectando.
         if (Mirroring && _live is not null && _mirrorRow is not null)
         {
             VideoOptions video = VideoFor(_mirrorRow);
-            Log($"Ajustes pedidos en vivo: {video.Width}x{video.Height}, {video.Fps} fps, {(video.Extend ? "ampliar" : "duplicar")}");
+            Log(Texts.Format("log.liveSettings", video.Width, video.Height, video.Fps, Texts.Get(video.Extend ? "log.extendMode" : "log.mirrorMode")));
             _live.Update(video, NetworkFor(_mirrorRow));
         }
     }
@@ -368,8 +378,8 @@ public partial class MainView : UserControl
     private async Task ScanAsync()
     {
         ScanButton.IsEnabled = false;
-        EmptyText.Text = "Asegúrate de que la TV está encendida y en la misma red Wi-Fi.";
-        SetStatus("Buscando dispositivos en tu red…");
+        EmptyText.Text = Texts.Get("scan.checkTv");
+        SetStatus(Texts.Get("scan.searching"));
         // Al abrir, con «Compartir al abrir» o desde el acceso directo, se busca la última TV y se comparte en
         // cuanto aparece, sin esperar a que termine la búsqueda. Las demás TVs aparecen después.
         bool shareNow = _firstScan && _lastDevice is not null && (ShareOnOpenSwitch.IsChecked == true || App.ShareOnStart);
@@ -385,8 +395,8 @@ public partial class MainView : UserControl
             var rows = devices.Select(device => new DeviceRow(device, CredentialStore.Find(device.Identifiers) is not null)).ToList();
             DeviceList.ItemsSource = rows;
             DeviceList.SelectedItem = rows.FirstOrDefault(row => row.Device.Id == selected);
-            EmptyText.Text = rows.Count == 0 ? "No hay dispositivos. Enciende la TV, comprueba que está en la misma red y vuelve a pulsar «Buscar»." : "";
-            SetStatus(rows.Count == 1 ? "1 dispositivo disponible." : $"{rows.Count} dispositivos disponibles.");
+            EmptyText.Text = rows.Count == 0 ? Texts.Get("scan.none") : "";
+            SetStatus(rows.Count == 1 ? Texts.Get("scan.one") : Texts.Format("scan.many", rows.Count));
         }
         catch (OperationCanceledException)
         {
@@ -394,7 +404,7 @@ public partial class MainView : UserControl
         }
         catch (Exception ex) when (ex is IOException or SocketException)
         {
-            SetStatus($"No se pudo buscar dispositivos: {ex.Message}");
+            SetStatus(Texts.Format("scan.failed", ex.Message));
         }
         finally
         {
@@ -404,7 +414,7 @@ public partial class MainView : UserControl
 
         if (shareNow && Selected is { Ready: true } row && row.Device.Id == _lastDevice && !Mirroring)
         {
-            Log($"Compartiendo en la última TV: {row.Name}");
+            Log(Texts.Format("log.sharingLast", row.Name));
             OnShare(null, new RoutedEventArgs());
         }
         // La búsqueda se cortó al encontrar la TV: se completa la lista con el resto.
@@ -428,18 +438,18 @@ public partial class MainView : UserControl
     private async Task BeginPairingAsync(DeviceRow row)
     {
         PairPanel.IsVisible = true;
-        PairTitle.Text = $"Emparejar «{row.Name}»";
+        PairTitle.Text = Texts.Format("pin.title", row.Name);
         PinBox.Text = "";
-        SetStatus($"Pidiendo el PIN a «{row.Name}»…");
+        SetStatus(Texts.Format("pin.requesting", row.Name));
         try
         {
             _pairing = await AirPlayPairing.BeginAsync(row.Device, _closing.Token);
-            SetStatus($"Escribe el PIN de 4 dígitos que aparece en «{row.Name}».");
+            SetStatus(Texts.Format("pin.enter", row.Name));
             PinBox.Focus();
         }
         catch (Exception ex) when (ex is IOException or SocketException or PairingException)
         {
-            SetStatus($"No se pudo iniciar el emparejamiento: {ex.Message}");
+            SetStatus(Texts.Format("pin.startFailed", ex.Message));
         }
     }
 
@@ -473,19 +483,19 @@ public partial class MainView : UserControl
         if (_pairing is null || Selected is not { } row)
             return;
         PinButton.IsEnabled = false;
-        SetStatus($"Comprobando el PIN en «{row.Name}»…");
+        SetStatus(Texts.Format("pin.checking", row.Name));
         try
         {
             Credentials credentials = await _pairing.FinishAsync(PinBox.Text ?? "", _closing.Token);
             CredentialStore.Save(row.Device.Id, credentials);
             ClosePairing();
-            SetStatus($"«{row.Name}» emparejado. Ya puedes compartir la pantalla.");
+            SetStatus(Texts.Format("pin.paired", row.Name));
             await ScanAsync();
         }
         catch (Exception ex) when (ex is IOException or SocketException or PairingException)
         {
             ClosePairing();
-            SetStatus($"No se pudo emparejar: {ex.Message}. Vuelve a tocar la TV para pedir otro PIN.");
+            SetStatus(Texts.Format("pin.failed", ex.Message));
             DeviceList.SelectedItem = null;
         }
         finally
@@ -508,19 +518,19 @@ public partial class MainView : UserControl
             CodeBox.Text = "";
             CodeBox.MaxLength = _askingPassword ? PasswordMaxLength : CodeLength;
             CodeBox.PasswordChar = _askingPassword ? '•' : default;
-            CodeBox.PlaceholderText = _askingPassword ? "Contraseña" : "Código";
+            CodeBox.PlaceholderText = Texts.Get(_askingPassword ? "ui.password" : "ui.code");
             TextInputOptions.SetContentType(CodeBox, _askingPassword ? TextInputContentType.Password : TextInputContentType.Digits);
             if (_askingPassword)
             {
-                CodeText.Text = retry ? "Contraseña incorrecta. Vuelve a escribirla." : "Escribe la contraseña de AirPlay de esta TV.";
-                SetStatus(retry ? "Contraseña incorrecta." : "Esta TV pide contraseña.");
+                CodeText.Text = Texts.Get(retry ? "code.passwordWrong" : "code.passwordEnter");
+                SetStatus(Texts.Get(retry ? "code.passwordWrongStatus" : "code.passwordNeeded"));
             }
             else
             {
                 CodeText.Text = retry
-                    ? "El código no era correcto. Escribe el nuevo código de 4 dígitos que muestra la TV."
-                    : "Mira la TV y escribe el código de 4 dígitos que aparece.";
-                SetStatus(retry ? "Código incorrecto. Escribe el nuevo código de la TV." : "Mira la TV y escribe el código que aparece.");
+                    ? Texts.Get("code.wrong")
+                    : Texts.Get("code.enter");
+                SetStatus(Texts.Get(retry ? "code.wrongStatus" : "code.enterStatus"));
             }
             CodeBox.Focus();
         });
@@ -535,7 +545,7 @@ public partial class MainView : UserControl
     private void CancelCode()
     {
         CodePanel.IsVisible = false;
-        SetStatus("Deteniendo…");
+        SetStatus(Texts.Get("status.stopping"));
         _mirror?.Cancel();
     }
 
@@ -551,12 +561,12 @@ public partial class MainView : UserControl
         string code = _askingPassword ? CodeBox.Text ?? "" : (CodeBox.Text ?? "").Trim();
         if (_askingPassword ? code.Length == 0 : code.Length != CodeLength)
         {
-            SetStatus(_askingPassword ? "Escribe la contraseña de la TV." : "Escribe el código de 4 dígitos que aparece en la TV.");
+            SetStatus(Texts.Get(_askingPassword ? "code.passwordMissing" : "code.codeMissing"));
             return;
         }
         CodeBox.Text = "";
         CodePanel.IsVisible = false;
-        SetStatus("Conectando con la TV…");
+        SetStatus(Texts.Get("status.connectingTv"));
         _code?.TrySetResult(code);
     }
 
@@ -569,7 +579,7 @@ public partial class MainView : UserControl
         Credentials? credentials = CredentialStore.Find(row.Device.Identifiers);
         if (credentials is null && row.Device.NeedsPairing)
         {
-            SetStatus("Empareja la TV con su PIN para continuar.");
+            SetStatus(Texts.Get("status.pairFirst"));
             return;
         }
 
@@ -579,7 +589,7 @@ public partial class MainView : UserControl
         _mirrorRow = row;
         ShareButton.IsEnabled = false;
         NowPlaying.IsVisible = true;
-        NowPlayingTarget.Text = $"Conectando con {row.Name}…";
+        NowPlayingTarget.Text = Texts.Format("now.connecting", row.Name);
         SetStatus("");
         _mirror = new CancellationTokenSource();
         _mirrorTask = RunMirrorAsync(row, credentials, _live, _mirror);
@@ -596,21 +606,21 @@ public partial class MainView : UserControl
                 AskCode = AskCodeAsync,
                 Log = LogFromAnyThread,
                 Started = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text =
-                    live.CurrentVideo().Options.Extend ? $"Pantalla ampliada en {row.Name}" : $"Compartiendo en {row.Name}"),
-                Applying = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Aplicando cambios en {row.Name}…"),
-                Reconnecting = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Reconectando con {row.Name}…"),
+                    Texts.Format(live.CurrentVideo().Options.Extend ? "now.extended" : "now.sharing", row.Name)),
+                Applying = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = Texts.Format("now.applying", row.Name)),
+                Reconnecting = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = Texts.Format("now.reconnecting", row.Name)),
             };
             await Task.Run(() => _platform.MirrorAsync(row.Device, credentials, live, callbacks, stop.Token));
-            result = "La transmisión ha terminado.";
+            result = Texts.Get("result.ended");
         }
         catch (OperationCanceledException)
         {
-            result = "Transmisión detenida.";
+            result = Texts.Get("result.stopped");
         }
         catch (Exception ex) when (ex is IOException or SocketException or PairingException or Win32Exception
             or PlatformNotSupportedException or FormatException)
         {
-            result = $"Se detuvo la transmisión: {ex.Message}";
+            result = Texts.Format("result.failed", ex.Message);
             Log(result);
         }
         CodePanel.IsVisible = false;
@@ -625,7 +635,7 @@ public partial class MainView : UserControl
 
     private void OnStop(object? sender, RoutedEventArgs e)
     {
-        SetStatus("Deteniendo…");
+        SetStatus(Texts.Get("status.stopping"));
         _mirror?.Cancel();
     }
 

@@ -5,6 +5,7 @@ using AireCast.Core.Pairing;
 using AireCast.Ui;
 using Android.Content;
 using Android.Net.Wifi;
+using AireCast.Core.Localization;
 
 namespace AireCast.Android;
 
@@ -14,7 +15,7 @@ internal sealed class AndroidPlatform(Context context) : IMirrorPlatform
     // MediaCodec no llega a todas las resoluciones en todos los teléfonos, y la nativa es vertical.
     public IReadOnlyList<string> Resolutions { get; } = ["720p", "1080p"];
 
-    public string? ShareNote => "El teléfono seguirá sonando. Algunas apps no dejan capturar su audio: en la TV no se oirán.";
+    public string? ShareNote => Texts.Get("android.shareNote");
 
     public bool CanChooseEncoder => false; // MediaCodec siempre codifica por hardware
 
@@ -31,7 +32,7 @@ internal sealed class AndroidPlatform(Context context) : IMirrorPlatform
 
     public async Task MirrorAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live, MirrorCallbacks callbacks, CancellationToken ct)
     {
-        MainActivity activity = MainActivity.Current ?? throw new IOException("La app no está en pantalla.");
+        MainActivity activity = MainActivity.Current ?? throw new IOException(Texts.Get("android.notVisible"));
         Intent capture = await activity.RequestCaptureAsync();
         ct.ThrowIfCancellationRequested();
 

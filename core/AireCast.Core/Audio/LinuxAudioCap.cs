@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Audio;
 
@@ -29,7 +30,7 @@ public static class LinuxAudioCap
         info.Environment["LC_ALL"] = "C";
         foreach (string argument in arguments)
             info.ArgumentList.Add(argument);
-        using Process process = Process.Start(info) ?? throw new IOException("No se pudo iniciar pactl");
+        using Process process = Process.Start(info) ?? throw new IOException(Texts.Get("audio.pactlFailed"));
         Task<string> errors = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
@@ -146,7 +147,7 @@ public static class LinuxAudioCap
             foreach (string argument in (string[])["-d", source, "--format=s16le", $"--rate={AudioFormat.Rate}",
                          $"--channels={AudioFormat.Channels}", "--latency-msec=10", "--client-name=AireCast"])
                 info.ArgumentList.Add(argument);
-            parec = Process.Start(info) ?? throw new IOException("No se pudo iniciar parec");
+            parec = Process.Start(info) ?? throw new IOException(Texts.Get("audio.parecFailed"));
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {

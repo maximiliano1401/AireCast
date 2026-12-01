@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Security.Cryptography;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Pairing;
 
@@ -39,9 +40,9 @@ public sealed class HomeKitPairVerify : ISessionKeys
         if (!inner.TryGetValue(Tlv8.Identifier, out byte[]? identifier) || !inner.TryGetValue(Tlv8.Signature, out byte[]? signature))
             throw new PairingException("Respuesta de pair-verify incompleta");
         if (!identifier.AsSpan().SequenceEqual(_credentials.AccessoryId))
-            throw new PairingException("La TV no es la que se emparejó");
+            throw new PairingException(Texts.Get("pair.notThePairedTv"));
         if (!PairCrypto.VerifySignature(_credentials.Ltpk, [.. tvPublic, .. identifier, .. _public], signature))
-            throw new PairingException("La firma de la TV no es válida");
+            throw new PairingException(Texts.Get("pair.badSignature"));
 
         byte[] ourSignature = PairCrypto.Sign(_credentials.Ltsk, [.. _public, .. _credentials.ClientId, .. tvPublic]);
         byte[] tlv = Tlv8.Write((Tlv8.Identifier, _credentials.ClientId), (Tlv8.Signature, ourSignature));
@@ -59,6 +60,6 @@ public sealed class HomeKitPairVerify : ISessionKeys
     private static void ThrowOnError(Dictionary<byte, byte[]> data)
     {
         if (data.TryGetValue(Tlv8.Error, out byte[]? error))
-            throw new PairingException($"La TV rechazó las credenciales (código {Convert.ToHexString(error)}): hay que volver a emparejar");
+            throw new PairingException(Texts.Format("pair.credentialsRejected", Convert.ToHexString(error)));
     }
 }

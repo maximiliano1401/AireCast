@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -151,7 +152,7 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
         }
         bool duplication = output is { } index && (_duplicationWorks || CanDuplicateDesktop(encoder.Ffmpeg, index));
         _duplicationWorks |= duplication;
-        Name = $"{(duplication ? "ddagrab" : "gdigrab")}{(region is null ? "" : " del monitor virtual")} y {encoder.Name}";
+        Name = Texts.Format("capture.and", (duplication ? "ddagrab" : "gdigrab") + (region is null ? "" : Texts.Get("capture.virtualMonitor")), encoder.Name);
         string[] arguments = duplication
             ? encoder.Arguments(DesktopDuplicationInput(Options.Fps, output!.Value), Options, DownloadFrames)
             : encoder.Arguments(GdiInput(Options.Fps, region), Options);
@@ -175,7 +176,7 @@ public sealed class WindowsScreenSource(VideoOptions options) : IScreenSource
             probe.ArgumentList.Add(argument);
         try
         {
-            using Process process = Process.Start(probe) ?? throw new IOException("No se pudo iniciar FFmpeg");
+            using Process process = Process.Start(probe) ?? throw new IOException(Texts.Get("ffmpeg.startFailed"));
             process.ErrorDataReceived += (_, _) => { };
             process.OutputDataReceived += (_, _) => { };
             process.BeginErrorReadLine();
@@ -230,7 +231,7 @@ public static partial class ScreenCapture
             if (OperatingSystem.IsWindows())
                 return new WindowsScreenSource(sized);
             if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") != "wayland")
-                throw new PlatformNotSupportedException("La pantalla ampliada solo está disponible en Windows y en Linux con Wayland");
+                throw new PlatformNotSupportedException(Texts.Get("capture.extendUnsupported"));
             return new PortalScreenSource(sized, VirtualMonitorTokenFile, virtualMonitor: true);
         }
         string rate = options.Fps.ToString(CultureInfo.InvariantCulture);
@@ -242,14 +243,14 @@ public static partial class ScreenCapture
                 ? new PortalScreenSource(options, PortalTokenFile)
                 : new FfmpegScreenSource("x11grab", options, X11Arguments(rate));
         }
-        throw new PlatformNotSupportedException("Sistema sin captura de pantalla");
+        throw new PlatformNotSupportedException(Texts.Get("capture.unsupported"));
     }
 
     /// <summary>Imagen de prueba generada por FFmpeg, para probar sin capturar la pantalla.</summary>
     public static IScreenSource TestPattern(VideoOptions options)
     {
         int width = options.Width ?? 1920, height = options.Height ?? 1080;
-        return new FfmpegScreenSource("imagen de prueba", options,
+        return new FfmpegScreenSource(Texts.Get("capture.testPattern"), options,
             ["-re", "-f", "lavfi", "-i", string.Create(CultureInfo.InvariantCulture, $"testsrc2=size={width}x{height}:rate={options.Fps}")]);
     }
 

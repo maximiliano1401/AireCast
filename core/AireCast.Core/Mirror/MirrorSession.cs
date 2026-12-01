@@ -8,6 +8,7 @@ using AireCast.Core.Audio;
 using AireCast.Core.FairPlay;
 using AireCast.Core.Net;
 using AireCast.Core.Pairing;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -206,7 +207,7 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
                 },
             }, ct);
             if (StreamOfType(response, AudioStreamType) is not { } stream || stream.GetValueOrDefault("dataPort") is not long dataPort)
-                throw new IOException("La TV no devolvió el puerto de audio");
+                throw new IOException(Texts.Get("session.noAudioPort"));
 
             // Si la TV declara cuánto tarda en reproducir lo que le llega (Apple TV 4K: 27 ms), con solo
             // el margen por defecto casi todo llega tarde y suena robótico.
@@ -314,7 +315,7 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
             new("RTP-Info", "seq=0;rtptime=0"),
         ], ct);
         if (record.Code >= 400)
-            throw new IOException($"La TV rechazó el RECORD: {record.Code} {record.Message}");
+            throw new IOException(Texts.Format("session.recordRejected", record.Code, record.Message));
 
         var (videoKey, videoIv) = DeriveLegacyVideoKeys(key, _streamId);
         _legacyCipher = new AesCtr(videoKey, videoIv);
@@ -354,7 +355,7 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
 
     private static long VideoDataPort(Dictionary<string, object?> response) =>
         StreamOfType(response, VideoStreamType)?.GetValueOrDefault("dataPort") as long?
-            ?? throw new IOException("La TV no devolvió el puerto de vídeo");
+            ?? throw new IOException(Texts.Get("session.noVideoPort"));
 
     private async Task ConnectDataAsync(long port, CancellationToken ct)
     {
@@ -409,11 +410,11 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ConnectionLostException("La TV dejó de responder");
+            throw new ConnectionLostException(Texts.Get("session.stoppedResponding"));
         }
         catch (IOException ex) when (ConnectionLostException.IsLost(ex))
         {
-            throw new ConnectionLostException($"Se perdió la conexión con la TV: {ex.Message}", ex);
+            throw new ConnectionLostException(Texts.Format("session.connectionLost", ex.Message), ex);
         }
         finally
         {

@@ -21,6 +21,10 @@ public sealed class AireCastApplication : AvaloniaAndroidApplication<Ui.App>
     public override void OnCreate()
     {
         Ui.App.Platform = new AndroidPlatform(this);
+        // Con InvariantGlobalization .NET no ve el idioma del teléfono: se toma de Java.
+        Core.Localization.Texts.SystemLanguage = Java.Util.Locale.Default.Language;
+        Core.Pairing.CredentialStore.KeyStore = new AndroidKeyStore(
+            Path.Combine(Path.GetDirectoryName(Core.Pairing.CredentialStore.DefaultPath)!, "credentials.key"));
         base.OnCreate();
     }
 

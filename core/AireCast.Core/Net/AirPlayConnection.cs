@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Net;
 
@@ -51,12 +52,12 @@ public sealed class AirPlayConnection : IDisposable
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             client.Dispose();
-            throw new ConnectionLostException($"La TV no responde en {address}");
+            throw new ConnectionLostException(Texts.Format("net.notResponding", address));
         }
         catch (SocketException ex) when (ConnectionLostException.IsLost(ex))
         {
             client.Dispose();
-            throw new ConnectionLostException($"No se pudo conectar con la TV: {ex.Message}", ex);
+            throw new ConnectionLostException(Texts.Format("net.connectFailed", ex.Message), ex);
         }
         catch
         {
@@ -100,10 +101,10 @@ public sealed class AirPlayConnection : IDisposable
                 return response;
             int read = await _stream.ReadAsync(buffer, ct);
             if (read == 0)
-                throw new IOException("La TV cerró la conexión");
+                throw new IOException(Texts.Get("net.closed"));
             _received.AddRange(_channel is null ? buffer.AsSpan(0, read) : _channel.Decrypt(buffer.AsSpan(0, read)));
             if (_received.Count > MaxResponseLength)
-                throw new IOException("Respuesta de la TV demasiado grande");
+                throw new IOException(Texts.Get("net.responseTooLarge"));
         }
     }
 
@@ -118,7 +119,7 @@ public sealed class AirPlayConnection : IDisposable
         string[] lines = Encoding.ASCII.GetString(data, 0, end).Split("\r\n");
         var status = lines[0].Split(' ', 3);
         if (status.Length < 2 || !int.TryParse(status[1], NumberStyles.None, CultureInfo.InvariantCulture, out int code))
-            throw new IOException($"Respuesta no válida de la TV: {lines[0]}");
+            throw new IOException(Texts.Format("net.invalidResponse", lines[0]));
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in lines.Skip(1))

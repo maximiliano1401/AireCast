@@ -11,6 +11,7 @@ using Android.Content.PM;
 using Android.Hardware.Display;
 using Android.Media.Projection;
 using Android.OS;
+using AireCast.Core.Localization;
 
 namespace AireCast.Android;
 
@@ -75,12 +76,12 @@ public sealed class MirrorService : Service
     private void ShowNotification()
     {
         var manager = (NotificationManager)GetSystemService(NotificationService)!;
-        manager.CreateNotificationChannel(new NotificationChannel(Channel, "Duplicado de pantalla", NotificationImportance.Low));
+        manager.CreateNotificationChannel(new NotificationChannel(Channel, Texts.Get("android.channel"), NotificationImportance.Low));
         var stop = PendingIntent.GetService(this, 0, new Intent(this, typeof(MirrorService)).SetAction(ActionStop), PendingIntentFlags.Immutable);
-        var stopAction = new Notification.Action.Builder(null as global::Android.Graphics.Drawables.Icon, "Detener", stop).Build();
+        var stopAction = new Notification.Action.Builder(null as global::Android.Graphics.Drawables.Icon, Texts.Get("ui.stop"), stop).Build();
         Notification notification = new Notification.Builder(this, Channel)
             .SetContentTitle("AireCast")!
-            .SetContentText("Compartiendo la pantalla")!
+            .SetContentText(Texts.Get("android.sharing"))!
             .SetSmallIcon(global::Android.Resource.Drawable.IcMediaPlay)!
             .SetOngoing(true)!
             .AddAction(stopAction)!
@@ -131,7 +132,7 @@ public sealed class MirrorService : Service
                 {
                     await ConnectionAsync(request, projection, network, () => reconnects = 0, connection.Token);
                     if (!ct.IsCancellationRequested)
-                        Report(request, "Reconectando para aplicar la red elegida…");
+                        Report(request, Texts.Get("mirror.reconnectNetwork"));
                 }
                 catch (System.OperationCanceledException) when (connection.IsCancellationRequested)
                 {
@@ -141,7 +142,7 @@ public sealed class MirrorService : Service
                 {
                     // La red o la TV se cayeron tras haber empezado: se reconecta con la misma captura.
                     if (reconnects++ == 0)
-                        Report(request, $"{ex.Message}. Reconectando…");
+                        Report(request, Texts.Format("mirror.reconnecting", ex.Message));
                     request.Callbacks.Reconnecting?.Invoke();
                     await Task.Delay(ReconnectDelay, ct);
                 }
@@ -192,7 +193,7 @@ public sealed class MirrorService : Service
                 _streamed = true;
                 started();
                 request.Callbacks.Started?.Invoke();
-                Report(request, $"Duplicando en «{device.Name}» a {width}x{height}, {options.Fps} fps");
+                Report(request, Texts.Format("android.streaming", device.Name, width, height, options.Fps));
 
                 long lastFrames = 0, lastBytes = 0;
                 while (!video.IsCancellationRequested && encoder.Failure is null)
@@ -217,7 +218,7 @@ public sealed class MirrorService : Service
                 return;
 
             request.Callbacks.Applying?.Invoke();
-            Report(request, "Aplicando los cambios de imagen…");
+            Report(request, Texts.Get("mirror.applying"));
             (options, videoChanged) = request.Live.CurrentVideo();
         }
     }

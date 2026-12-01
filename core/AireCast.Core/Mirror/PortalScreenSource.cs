@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using Tmds.DBus.Protocol;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -41,7 +42,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
 
     public VideoOptions Options { get; private set; } = requested;
 
-    public string Name { get; private set; } = virtualMonitor ? "pantalla ampliada" : "portal de Wayland";
+    public string Name { get; private set; } = Texts.Get(virtualMonitor ? "capture.extended" : "capture.wayland");
 
     /// <summary>Si el escritorio puede crear un monitor virtual (GNOME y KDE recientes): sin eso no hay pantalla ampliada.</summary>
     public static async Task<bool> SupportsVirtualMonitorAsync()
@@ -63,7 +64,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
 
     public async Task OpenAsync(CancellationToken ct)
     {
-        _connection = new DBusConnection(DBusAddress.Session ?? throw new IOException("No hay sesión D-Bus"));
+        _connection = new DBusConnection(DBusAddress.Session ?? throw new IOException(Texts.Get("capture.noDbus")));
         await _connection.ConnectAsync();
 
         var created = await RequestAsync("CreateSession", "a{sv}", null, null,
@@ -92,7 +93,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
             SaveToken(restore.GetString());
 
         if (!started.TryGetValue("streams", out VariantValue streams) || streams.Count == 0)
-            throw new IOException("El portal no devolvió ninguna pantalla");
+            throw new IOException(Texts.Get("capture.noScreen"));
         VariantValue stream = streams.GetItem(0);
         _streamSize = StreamSize(stream.GetItem(1));
         _node = stream.GetItem(0).GetUInt32();
@@ -179,7 +180,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
                 return;
             }
         }
-        throw new IOException("El portal no informó del tamaño de la pantalla: elige otra resolución");
+        throw new IOException(Texts.Get("capture.noSize"));
     }
 
     /// <summary>
@@ -190,10 +191,10 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
     {
         int fd = (int)_pipeWire!.DangerousGetHandle();
         if (Fcntl(fd, FSetFd, 0) != 0)
-            throw new IOException("No se pudo pasar el descriptor de PipeWire a GStreamer");
+            throw new IOException(Texts.Get("capture.pipewireFd"));
 
         EncoderChoice encoder = EncoderSelector.Choose(ffmpeg, Options);
-        Name = $"{(virtualMonitor ? "pantalla ampliada" : "portal de Wayland")}{(_streamSize is null ? "" : $" ({_streamSize})")} y {encoder.Name}";
+        Name = Texts.Format("capture.and", Texts.Get(virtualMonitor ? "capture.extended" : "capture.wayland") + (_streamSize is null ? "" : $" ({_streamSize})"), encoder.Name);
         string width = Text(Options.Width!.Value), height = Text(Options.Height!.Value), fps = Text(Options.Fps);
         string format = encoder.PixelFormat == "nv12" ? "NV12" : "I420";
         string caps = $"video/x-raw,format={format},width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1";
@@ -262,7 +263,7 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
                 if (notification.HasValue)
                     response.TrySetResult(notification.Value);
                 else if (notification.IsCompletion)
-                    response.TrySetException(notification.CompletionReason ?? new IOException("Se cerró la conexión con el portal"));
+                    response.TrySetException(notification.CompletionReason ?? new IOException(Texts.Get("capture.portalClosed")));
             });
 
         await connection.CallMethodAsync(CallMessage(method, signature, session, parent,
@@ -274,14 +275,14 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
         {
             var (code, results) = await response.Task.WaitAsync(limit.Token);
             if (code == ResponseCancelled)
-                throw new IOException("Se canceló el permiso para compartir la pantalla");
+                throw new IOException(Texts.Get("capture.permissionCancelled"));
             if (code != 0)
-                throw new IOException($"El portal de captura rechazó {method} (respuesta {code})");
+                throw new IOException(Texts.Format("capture.portalRejected", method, code));
             return results;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new IOException("No se respondió a tiempo al permiso para compartir la pantalla");
+            throw new IOException(Texts.Get("capture.permissionTimeout"));
         }
     }
 

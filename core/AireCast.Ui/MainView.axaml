@@ -13,10 +13,10 @@
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,0,-6,16">
         <Image Source="{StaticResource Logo}" Height="32" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Text="AireCast" Classes="largeTitle" Margin="10,0" VerticalAlignment="Center" />
-        <Button x:Name="ScanButton" Grid.Column="2" Classes="icon" Click="OnScan" ToolTip.Tip="Buscar televisores">
+        <Button x:Name="ScanButton" Grid.Column="2" Classes="icon" Click="OnScan" ToolTip.Tip="{ui:Tr 'ui.searchTvs'}">
           <PathIcon Width="22" Height="22" Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
         </Button>
-        <Button Grid.Column="3" Classes="icon" Click="OnOpenSettings" ToolTip.Tip="Ajustes">
+        <Button Grid.Column="3" Classes="icon" Click="OnOpenSettings" ToolTip.Tip="{ui:Tr 'ui.settings'}">
           <PathIcon Width="22" Height="22" Data="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z" />
         </Button>
       </Grid>
@@ -24,7 +24,7 @@
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="20">
           <StackPanel>
-            <TextBlock Text="Televisores" Classes="group" />
+            <TextBlock Text="{ui:Tr 'ui.tvs'}" Classes="group" />
             <Border Classes="group">
               <StackPanel>
                 <ListBox x:Name="DeviceList" Classes="devices" SelectionChanged="OnDeviceSelected"
@@ -61,9 +61,9 @@
              Se puede cambiar en plena transmisión. -->
         <Grid x:Name="ModeRow" ColumnDefinitions="*,*" IsVisible="False">
           <Border Grid.ColumnSpan="2" Classes="segmentTrack" />
-          <RadioButton x:Name="MirrorModeButton" Classes="segment" GroupName="Mode" Content="Duplicar" IsChecked="True"
+          <RadioButton x:Name="MirrorModeButton" Classes="segment" GroupName="Mode" Content="{ui:Tr 'ui.mirror'}" IsChecked="True"
                        IsCheckedChanged="OnModeChanged" />
-          <RadioButton x:Name="ExtendModeButton" Grid.Column="1" Classes="segment" GroupName="Mode" Content="Ampliar"
+          <RadioButton x:Name="ExtendModeButton" Grid.Column="1" Classes="segment" GroupName="Mode" Content="{ui:Tr 'ui.extend'}"
                        IsCheckedChanged="OnModeChanged" />
         </Grid>
 
@@ -71,9 +71,9 @@
         <Border x:Name="ExtendSetupCard" Classes="group" Padding="16" IsVisible="False">
           <StackPanel Spacing="10">
             <TextBlock x:Name="ExtendSetupText" Classes="footnote" Margin="0" TextWrapping="Wrap" />
-            <Button x:Name="InstallButton" Classes="primary compact" Content="Instalar controlador"
+            <Button x:Name="InstallButton" Classes="primary compact" Content="{ui:Tr 'ui.installDriver'}"
                     HorizontalAlignment="Center" Click="OnInstallExtend" />
-            <Button Classes="text" Content="Ver las condiciones de Parsec" HorizontalAlignment="Center" Click="OnExtendTerms" />
+            <Button Classes="text" Content="{ui:Tr 'ui.parsecTerms'}" HorizontalAlignment="Center" Click="OnExtendTerms" />
           </StackPanel>
         </Border>
 
@@ -91,12 +91,12 @@
                 <TextBlock x:Name="NowPlayingTarget" Grid.Column="1" Classes="headline"
                            TextWrapping="Wrap" TextTrimming="None" />
               </Grid>
-              <Button Classes="stop" Content="Detener" Click="OnStop" />
+              <Button Classes="stop" Content="{ui:Tr 'ui.stop'}" Click="OnStop" />
             </StackPanel>
           </Border>
         </StackPanel>
 
-        <Button x:Name="ShareButton" Classes="primary" Content="Compartir pantalla" IsEnabled="False" Click="OnShare"
+        <Button x:Name="ShareButton" Classes="primary" Content="{ui:Tr 'ui.share'}" IsEnabled="False" Click="OnShare"
                 IsVisible="{Binding !#NowPlaying.IsVisible}" />
       </StackPanel>
     </Grid>
@@ -105,30 +105,30 @@
     <Grid x:Name="SettingsPage" Classes="sheet" RowDefinitions="Auto,*" Background="{DynamicResource Background}"
           IsVisible="False">
       <Grid Classes="navBar" ColumnDefinitions="*,Auto,*">
-        <TextBlock Grid.Column="1" Text="Ajustes" Classes="headline" />
-        <Button Grid.Column="2" Classes="text" HorizontalAlignment="Right" Content="Listo" Click="OnCloseSettings"
-                ToolTip.Tip="Cerrar los ajustes" />
+        <TextBlock Grid.Column="1" Text="{ui:Tr 'ui.settings'}" Classes="headline" />
+        <Button Grid.Column="2" Classes="text" HorizontalAlignment="Right" Content="{ui:Tr 'ui.done'}" Click="OnCloseSettings"
+                ToolTip.Tip="{ui:Tr 'ui.closeSettings'}" />
       </Grid>
 
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="28" Margin="16,12,16,24">
           <StackPanel>
-            <TextBlock Text="Vídeo" Classes="group" />
+            <TextBlock Text="{ui:Tr 'ui.video'}" Classes="group" />
             <Border Classes="group">
               <StackPanel>
                 <Grid>
                   <ComboBox x:Name="ResolutionBox" Classes="row" SelectionChanged="OnSettingChanged" />
-                  <TextBlock Text="Resolución" Classes="label" />
+                  <TextBlock Text="{ui:Tr 'ui.resolution'}" Classes="label" />
                   <Border Classes="separator" />
                 </Grid>
                 <Grid>
                   <ComboBox x:Name="FpsBox" Classes="row" SelectionChanged="OnSettingChanged" />
-                  <TextBlock Text="Fotogramas por segundo" Classes="label" />
+                  <TextBlock Text="{ui:Tr 'ui.fps'}" Classes="label" />
                 </Grid>
                 <StackPanel x:Name="HardwareRow">
                   <Border Classes="separator" VerticalAlignment="Top" />
                   <Grid ColumnDefinitions="*,Auto" Margin="16,0,10,0" MinHeight="48">
-                    <TextBlock Text="Codificar con la GPU" Classes="row" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{ui:Tr 'ui.gpu'}" Classes="row" TextTrimming="CharacterEllipsis" />
                     <ToggleSwitch x:Name="HardwareSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                                   IsCheckedChanged="OnHardwareChanged" VerticalAlignment="Center" />
                   </Grid>
@@ -140,34 +140,45 @@
           </StackPanel>
 
           <StackPanel>
-            <TextBlock Text="Red" Classes="group" />
+            <TextBlock Text="{ui:Tr 'ui.network'}" Classes="group" />
             <Border Classes="group">
               <Grid>
                 <ComboBox x:Name="NetworkBox" Classes="row" SelectionChanged="OnSettingChanged" />
-                <TextBlock Text="Calidad de la red" Classes="label" />
+                <TextBlock Text="{ui:Tr 'ui.networkQuality'}" Classes="label" />
               </Grid>
             </Border>
             <TextBlock x:Name="NetworkHint" Classes="footnote" />
           </StackPanel>
 
           <StackPanel>
-            <TextBlock Text="Inicio" Classes="group" />
+            <TextBlock Text="{ui:Tr 'ui.startup'}" Classes="group" />
             <Border Classes="group">
               <Grid ColumnDefinitions="*,Auto" Margin="16,0,10,0" MinHeight="48">
-                <TextBlock Text="Compartir al abrir" Classes="row" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{ui:Tr 'ui.shareOnOpen'}" Classes="row" TextTrimming="CharacterEllipsis" />
                 <ToggleSwitch x:Name="ShareOnOpenSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                               IsCheckedChanged="OnShareOnOpenChanged" VerticalAlignment="Center" />
               </Grid>
             </Border>
-            <TextBlock Classes="footnote" Text="Al abrir AireCast, comparte en la última TV que usaste en cuanto la encuentre." />
+            <TextBlock Classes="footnote" Text="{ui:Tr 'ui.shareOnOpenHint'}" />
           </StackPanel>
 
           <StackPanel>
-            <TextBlock Text="Diagnóstico" Classes="group" />
+            <TextBlock Text="{ui:Tr 'ui.language'}" Classes="group" />
+            <Border Classes="group">
+              <Grid>
+                <ComboBox x:Name="LanguageBox" Classes="row" SelectionChanged="OnLanguageChanged" />
+                <TextBlock Text="{ui:Tr 'ui.language'}" Classes="label" />
+              </Grid>
+            </Border>
+            <TextBlock Classes="footnote" Text="{ui:Tr 'ui.languageHint'}" />
+          </StackPanel>
+
+          <StackPanel>
+            <TextBlock Text="{ui:Tr 'ui.diagnostics'}" Classes="group" />
             <Border Classes="group">
               <Button Classes="row" Click="OnOpenLog">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="Registro técnico" Classes="row" />
+                  <TextBlock Text="{ui:Tr 'ui.technicalLog'}" Classes="row" />
                   <PathIcon Grid.Column="1" Width="18" Height="18" Foreground="{DynamicResource TextTertiary}"
                             Data="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
                 </Grid>
@@ -182,13 +193,13 @@
     <Grid x:Name="LogPage" Classes="sheet" RowDefinitions="Auto,*" Background="{DynamicResource Background}"
           IsVisible="False">
       <Grid Classes="navBar" ColumnDefinitions="*,Auto,*">
-        <Button Classes="text" HorizontalAlignment="Left" Padding="4,0,10,0" Click="OnCloseLog" ToolTip.Tip="Volver a Ajustes">
+        <Button Classes="text" HorizontalAlignment="Left" Padding="4,0,10,0" Click="OnCloseLog" ToolTip.Tip="{ui:Tr 'ui.backToSettings'}">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <PathIcon Width="22" Height="22" Data="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z" />
-            <TextBlock Text="Ajustes" VerticalAlignment="Center" FontWeight="Normal" />
+            <TextBlock Text="{ui:Tr 'ui.settings'}" VerticalAlignment="Center" FontWeight="Normal" />
           </StackPanel>
         </Button>
-        <TextBlock Grid.Column="1" Text="Registro" Classes="headline" />
+        <TextBlock Grid.Column="1" Text="{ui:Tr 'ui.log'}" Classes="headline" />
       </Grid>
       <Border Grid.Row="1" Classes="group" Margin="16,12,16,16">
         <TextBox x:Name="LogBox" Classes="log" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
@@ -209,11 +220,11 @@
           <StackPanel Spacing="12">
             <TextBlock x:Name="PairTitle" Classes="headline" TextWrapping="Wrap" TextTrimming="None" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBox x:Name="PinBox" MaxLength="4" PlaceholderText="PIN de la TV" HorizontalContentAlignment="Center"
+              <TextBox x:Name="PinBox" MaxLength="4" PlaceholderText="{ui:Tr 'ui.tvPin'}" HorizontalContentAlignment="Center"
                        TextInputOptions.ContentType="Digits" KeyDown="OnPinKey" />
-              <Button x:Name="PinButton" Grid.Column="1" Classes="primary compact" Content="Emparejar" Click="OnPair" />
+              <Button x:Name="PinButton" Grid.Column="1" Classes="primary compact" Content="{ui:Tr 'ui.pair'}" Click="OnPair" />
             </Grid>
-            <Button Classes="text" Content="Cancelar" HorizontalAlignment="Center" Click="OnCancelPair" />
+            <Button Classes="text" Content="{ui:Tr 'ui.cancel'}" HorizontalAlignment="Center" Click="OnCancelPair" />
           </StackPanel>
         </Border>
 
@@ -221,11 +232,11 @@
           <StackPanel Spacing="12">
             <TextBlock x:Name="CodeText" Classes="row" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBox x:Name="CodeBox" MaxLength="4" PlaceholderText="Código" HorizontalContentAlignment="Center"
+              <TextBox x:Name="CodeBox" MaxLength="4" PlaceholderText="{ui:Tr 'ui.code'}" HorizontalContentAlignment="Center"
                        TextInputOptions.ContentType="Digits" KeyDown="OnCodeKey" />
-              <Button Grid.Column="1" Classes="primary compact" Content="Conectar" Click="OnCode" />
+              <Button Grid.Column="1" Classes="primary compact" Content="{ui:Tr 'ui.connect'}" Click="OnCode" />
             </Grid>
-            <Button Classes="text" Content="Cancelar" HorizontalAlignment="Center" Click="OnCancelCode" />
+            <Button Classes="text" Content="{ui:Tr 'ui.cancel'}" HorizontalAlignment="Center" Click="OnCancelCode" />
           </StackPanel>
         </Border>
       </Panel>

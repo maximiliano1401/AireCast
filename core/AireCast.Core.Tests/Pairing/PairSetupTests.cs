@@ -5,6 +5,7 @@ using static AireCast.Core.Tests.PyatvVectors;
 namespace AireCast.Core.Tests.Pairing;
 
 /// <summary>Con las mismas claves, el emparejamiento produce los mismos bytes que pyatv y srptools.</summary>
+[Collection(nameof(EncryptedCredentialsTests))]
 public class PairSetupTests
 {
     private static byte[] Message2() => Tlv8.Write((Tlv8.Salt, Bytes(SrpSalt)), (Tlv8.PublicKey, Bytes(HapServerPublic)));

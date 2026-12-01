@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
 using System.Globalization;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -47,7 +48,7 @@ public static class VideoEncoder
         info.RedirectStandardError = true;
         info.CreateNoWindow = true;
 
-        using Process process = Process.Start(info) ?? throw new IOException("No se pudo iniciar FFmpeg");
+        using Process process = Process.Start(info) ?? throw new IOException(Texts.Get("ffmpeg.startFailed"));
         Task<string> errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var splitter = new AnnexBSplitter();
         var assembler = new AccessUnitAssembler(sink);
@@ -62,7 +63,7 @@ public static class VideoEncoder
                 if (read == 0)
                 {
                     string error = (await errors).Trim();
-                    throw new IOException($"FFmpeg terminó: {(error.Length > 0 ? error : "sin salida")}");
+                    throw new IOException(Texts.Format("ffmpeg.ended", error.Length > 0 ? error : Texts.Get("ffmpeg.noOutput")));
                 }
                 foreach (byte[] nal in splitter.Feed(buffer.AsSpan(0, read)))
                     await assembler.AddAsync(nal, ct);

@@ -12,7 +12,7 @@ namespace AireCast.Ui;
 /// TV en la que se compartió.
 /// </summary>
 internal sealed record AppSettings(string Resolution, int Fps, string Network, bool Hardware, bool Extend,
-    bool ShareOnOpen = false, string? LastDevice = null)
+    bool ShareOnOpen = false, string? LastDevice = null, string Language = "auto")
 {
     private static readonly AppSettings Default = new("1080p", 30, NetworkProfile.Normal.Name, true, false);
 
@@ -33,9 +33,10 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
             bool extend = json.RootElement.TryGetProperty("mode", out JsonElement mode) && mode.GetString() == "extend";
             bool shareOnOpen = json.RootElement.TryGetProperty("shareOnOpen", out JsonElement share) && share.ValueKind == JsonValueKind.True;
             string? lastDevice = json.RootElement.TryGetProperty("lastDevice", out JsonElement last) ? last.GetString() : null;
+            string language = json.RootElement.TryGetProperty("language", out JsonElement lang) && lang.GetString() is { } code ? code : "auto";
             bool valid = VideoOptions.Resolutions.ContainsKey(resolution) && VideoOptions.FpsChoices.Contains(fps);
-            return valid ? new AppSettings(resolution, fps, network, hardware, extend, shareOnOpen, lastDevice)
-                : Default with { ShareOnOpen = shareOnOpen, LastDevice = lastDevice };
+            return valid ? new AppSettings(resolution, fps, network, hardware, extend, shareOnOpen, lastDevice, language)
+                : Default with { ShareOnOpen = shareOnOpen, LastDevice = lastDevice, Language = language };
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException)
         {
@@ -59,6 +60,7 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
             writer.WriteBoolean("shareOnOpen", ShareOnOpen);
             if (LastDevice is not null)
                 writer.WriteString("lastDevice", LastDevice);
+            writer.WriteString("language", Language);
             writer.WriteEndObject();
         }
         catch (IOException)

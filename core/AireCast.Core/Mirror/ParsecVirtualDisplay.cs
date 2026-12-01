@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -45,7 +46,7 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
     /// se puede mover en la configuración de pantalla de Windows.
     /// </summary>
     /// <exception cref="IOException">Windows ya no lo tiene en el escritorio.</exception>
-    internal DesktopMonitor Monitor => Current() ?? throw new IOException("El monitor virtual ha desaparecido");
+    internal DesktopMonitor Monitor => Current() ?? throw new IOException(Texts.Get("virtual.gone"));
 
     /// <summary>Si el controlador está instalado y activo.</summary>
     public static bool IsDriverAvailable() => DevicePath() is not null;
@@ -54,13 +55,13 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
     /// <exception cref="IOException">Falta el controlador o no se pudo crear el monitor.</exception>
     public static async Task<ParsecVirtualDisplay> CreateAsync(int width, int height, CancellationToken ct)
     {
-        string path = DevicePath() ?? throw new IOException("Falta el controlador Parsec Virtual Display Driver");
+        string path = DevicePath() ?? throw new IOException(Texts.Get("virtual.missingDriver"));
         SafeFileHandle driver = CreateFileW(path, 0xC0000000 /* leer y escribir */, 0x3 /* compartido */, IntPtr.Zero,
             3 /* ya existe */, 0xE0000080 /* superpuesto, sin búfer */, IntPtr.Zero);
         if (driver.IsInvalid)
         {
             driver.Dispose();
-            throw new IOException($"No se pudo abrir el controlador del monitor virtual (error {Marshal.GetLastWin32Error()})");
+            throw new IOException(Texts.Format("virtual.openFailed", Marshal.GetLastWin32Error()));
         }
 
         var display = new ParsecVirtualDisplay(driver);
@@ -81,7 +82,7 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
         List<DesktopMonitor> before = WindowsDisplays.Monitors();
         int index = Control(AddCode);
         if (index is < 0 or >= MaxDisplays)
-            throw new IOException("El controlador no pudo crear el monitor virtual");
+            throw new IOException(Texts.Get("virtual.createFailed"));
         _index = index;
         _ping = new Thread(Ping) { IsBackground = true, Name = "Monitor virtual" };
         _ping.Start();
@@ -93,7 +94,7 @@ public sealed class ParsecVirtualDisplay : IAsyncDisposable
         {
             TimeSpan waited = TimeSpan.FromMilliseconds(Environment.TickCount64 - start);
             if (waited > AppearTimeout)
-                throw new IOException("Windows no ha ampliado el escritorio al monitor virtual");
+                throw new IOException(Texts.Get("virtual.notExtended"));
             if (!extended && waited > ExtendAfter)
             {
                 WindowsDisplays.Extend();

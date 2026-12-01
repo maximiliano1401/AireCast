@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using AireCast.Core.Discovery;
 using AireCast.Core.Pairing;
 using AireCast.Core.Plist;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Net;
 
@@ -129,7 +130,7 @@ public sealed partial class AirPlayClient(AirPlayConnection connection)
     {
         AirPlayResponse response = await AuthorizedAsync(() => RtspAsync("SETUP", null, body, ct), ct);
         if (!response.IsSuccess)
-            throw new IOException($"La TV rechazó el SETUP: {response.Code} {response.Message}");
+            throw new IOException(Texts.Format("net.setupRejected", response.Code, response.Message));
         return response.Body.Length > 0 && BinaryPlistReader.Read(response.Body) is Dictionary<string, object?> plist ? plist : [];
     }
 
@@ -158,7 +159,7 @@ public sealed partial class AirPlayClient(AirPlayConnection connection)
             return connection.SendAsync("POST /fp-setup HTTP/1.1", headers, message, ct);
         }, ct);
         if (!response.IsSuccess)
-            throw new IOException($"La TV rechazó FairPlay (/fp-setup): {response.Code} {response.Message}");
+            throw new IOException(Texts.Format("net.fairplayRejected", response.Code, response.Message));
         return response.Body;
     }
 
@@ -171,9 +172,9 @@ public sealed partial class AirPlayClient(AirPlayConnection connection)
             if (response.Code != 401)
                 return response;
             if (attempt == MaxCodeAttempts)
-                throw new IOException("Código de AirPlay incorrecto");
+                throw new IOException(Texts.Get("net.wrongCode"));
             if (AskCode is null)
-                throw new IOException("La TV pide el código de AirPlay que muestra en pantalla");
+                throw new IOException(Texts.Get("net.needsCode"));
 
             string challenge = response.Headers.GetValueOrDefault("WWW-Authenticate") ?? "";
             var values = ChallengeValue().Matches(challenge).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
@@ -230,7 +231,7 @@ public sealed partial class AirPlayClient(AirPlayConnection connection)
             headers.Add(new("X-Apple-HKP", homeKitVersion));
         AirPlayResponse response = await connection.SendAsync($"POST {path} HTTP/1.1", headers, body, ct);
         if (!response.IsSuccess)
-            throw new PairingException($"La TV rechazó el emparejamiento: {response.Code} {response.Message}");
+            throw new PairingException(Texts.Format("net.pairingRejected", response.Code, response.Message));
         return response.Body;
     }
 
@@ -246,7 +247,7 @@ public sealed partial class AirPlayClient(AirPlayConnection connection)
             headers.Add(new("X-Apple-HKP", "3"));
         AirPlayResponse response = await connection.SendAsync("POST /pair-verify HTTP/1.1", headers, body, ct);
         if (!response.IsSuccess)
-            throw new PairingException($"La TV rechazó el pair-verify: {response.Code} {response.Message}");
+            throw new PairingException(Texts.Format("net.verifyRejected", response.Code, response.Message));
         return response.Body;
     }
 

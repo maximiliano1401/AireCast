@@ -3,6 +3,7 @@ using AireCast.Core.Pairing;
 
 namespace AireCast.Core.Tests.Pairing;
 
+[Collection(nameof(EncryptedCredentialsTests))]
 public class CredentialsTests
 {
     [Fact]

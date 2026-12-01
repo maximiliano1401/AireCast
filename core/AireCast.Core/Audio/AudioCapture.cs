@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
 using System.Globalization;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Audio;
 
@@ -35,14 +36,14 @@ public sealed class AudioCapture : IAsyncDisposable
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
         info.CreateNoWindow = true;
-        Process process = Process.Start(info) ?? throw new IOException("No se pudo iniciar la captura de audio");
+        Process process = Process.Start(info) ?? throw new IOException(Texts.Get("audio.startFailed"));
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(StartTimeout);
             string status = (await process.StandardError.ReadLineAsync(timeout.Token) ?? "").Trim();
             if (status != "ok")
-                throw new IOException($"Captura de audio: {(status.Length > 0 ? status : "terminó al iniciar")}");
+                throw new IOException(Texts.Format("audio.captureFailed", status.Length > 0 ? status : Texts.Get("audio.endedOnStart")));
         }
         catch
         {
@@ -62,7 +63,7 @@ public sealed class AudioCapture : IAsyncDisposable
             // Sin él no hay captura: lo decimos en voz alta en vez de mandar silencio a la TV sin avisar.
             string exe = Path.Combine(AppContext.BaseDirectory, "audiocap.exe");
             if (!File.Exists(exe))
-                throw new IOException($"No se encontró audiocap.exe junto a la aplicación ({AppContext.BaseDirectory}); compílalo con «npm run build:audiocap»");
+                throw new IOException(Texts.Format("audio.missingAudiocap", AppContext.BaseDirectory));
             info = new ProcessStartInfo(exe);
         }
         else if (OperatingSystem.IsLinux() && Environment.ProcessPath is { } self)

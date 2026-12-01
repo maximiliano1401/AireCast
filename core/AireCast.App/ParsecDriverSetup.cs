@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AireCast.Ui;
+using AireCast.Core.Localization;
 
 namespace AireCast.App;
 
@@ -24,8 +25,7 @@ internal sealed class ParsecDriverSetup : IExtendSetup
     private const string Version = "0.45.0.0";
     private const string ManualPage = "https://github.com/nomi-san/parsec-vdd";
 
-    public string Explanation =>
-        "Para ampliar, Windows necesita un controlador de monitor virtual. Es de Parsec (software propietario), se instala una sola vez y Windows pedirá permiso de administrador. Al instalarlo aceptas sus condiciones.";
+    public string Explanation => Texts.Get("setup.explanation");
 
     public Uri Terms { get; } = new("https://parsec.app/terms");
 
@@ -49,12 +49,12 @@ internal sealed class ParsecDriverSetup : IExtendSetup
         Process process;
         try
         {
-            process = Process.Start(info) ?? throw new IOException("No se pudo iniciar WinGet");
+            process = Process.Start(info) ?? throw new IOException(Texts.Get("setup.wingetFailed"));
         }
         catch (Win32Exception)
         {
             Process.Start(new ProcessStartInfo(ManualPage) { UseShellExecute = true })?.Dispose();
-            throw new IOException("No se encontró WinGet: instálalo desde la página que se ha abierto");
+            throw new IOException(Texts.Get("setup.wingetMissing"));
         }
 
         // Si se cierra AireCast no se mata el instalador: un controlador a medias es peor.
@@ -68,7 +68,7 @@ internal sealed class ParsecDriverSetup : IExtendSetup
             }
             await process.WaitForExitAsync(ct);
             if (process.ExitCode != 0)
-                throw new IOException($"WinGet no instaló el controlador (código 0x{process.ExitCode:X8}). El detalle está en el registro");
+                throw new IOException(Texts.Format("setup.wingetError", process.ExitCode.ToString("X8", System.Globalization.CultureInfo.InvariantCulture)));
         }
     }
 }

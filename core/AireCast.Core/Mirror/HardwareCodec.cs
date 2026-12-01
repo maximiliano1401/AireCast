@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
 using System.Globalization;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Mirror;
 
@@ -124,7 +125,7 @@ public static class EncoderSelector
             info.ArgumentList.Add(argument);
         try
         {
-            using Process process = Process.Start(info) ?? throw new IOException("No se pudo iniciar FFmpeg");
+            using Process process = Process.Start(info) ?? throw new IOException(Texts.Get("ffmpeg.startFailed"));
             process.ErrorDataReceived += (_, _) => { };
             process.BeginErrorReadLine();
             using var output = new MemoryStream();

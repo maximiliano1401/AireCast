@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Security.Cryptography;
+using AireCast.Core.Localization;
 
 namespace AireCast.Core.Pairing;
 
@@ -46,6 +47,6 @@ public sealed class HomeKitTransientPairing(byte[]? seed = null) : ISessionKeys
     private static void ThrowOnError(Dictionary<byte, byte[]> data)
     {
         if (data.TryGetValue(Tlv8.Error, out byte[]? error))
-            throw new PairingException($"Esta TV pide emparejar con PIN (código {Convert.ToHexString(error)})");
+            throw new PairingException(Texts.Format("pair.needsPin", Convert.ToHexString(error)));
     }
 }

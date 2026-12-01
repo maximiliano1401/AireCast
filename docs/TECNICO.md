@@ -103,3 +103,13 @@ Si el sistema retira la captura (bloquear la pantalla en GNOME, o el aviso de ad
 ## Compartir al abrir
 
 AireCast recuerda la última TV en la que compartiste y la selecciona al abrir. Con **Ajustes → Compartir al abrir**, o desde el acceso directo **Compartir en la última TV** (menú de aplicaciones en Linux, menú Inicio en Windows; equivale a `AireCast.App --compartir`), empieza a compartir en cuanto la encuentra, sin esperar al final de la búsqueda; luego la búsqueda continúa para mostrar las demás TVs. Si esa TV necesita PIN y aún no está emparejada, se pide el PIN en lugar de compartir.
+
+## Credenciales cifradas
+
+Las claves de emparejamiento de `credentials.json` van cifradas (AES-256-GCM) con una clave maestra que guarda el llavero del sistema: el llavero de la sesión en Linux (GNOME Keyring, KWallet u oo7, por Secret Service), DPAPI en Windows (`credentials.key`, atado a tu usuario) y Android Keystore en Android. Copiar el archivo a otro equipo o usuario no sirve para emparejarse con tus TVs. Las entradas de versiones anteriores, sin cifrar, se cifran solas la primera vez que se leen. Si no hay llavero (por ejemplo, una sesión sin Secret Service), se guardan sin cifrar como antes.
+
+Las versiones anteriores a la 0.9 no entienden el formato cifrado: si vuelves a una de ellas, borra `credentials.json` y empareja de nuevo.
+
+## Idiomas
+
+La app está en español, inglés y chino. Usa el idioma del sistema (en uno sin traducción, inglés) o el elegido en **Ajustes → Idioma**, que se aplica al volver a abrirla. Los textos están en `core/AireCast.Core/Localization/` (`es.json` es el original; `en.json` y `zh.json`, las traducciones): para añadir un idioma basta con otro archivo con las mismas claves y su entrada en `Texts.Languages`. Los mensajes internos de análisis de protocolos (DNS, plist, FairPlay) y la consola siguen en español.
