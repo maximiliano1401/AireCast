@@ -151,6 +151,18 @@
           </StackPanel>
 
           <StackPanel>
+            <TextBlock Text="Inicio" Classes="group" />
+            <Border Classes="group">
+              <Grid ColumnDefinitions="*,Auto" Margin="16,0,10,0" MinHeight="48">
+                <TextBlock Text="Compartir al abrir" Classes="row" TextTrimming="CharacterEllipsis" />
+                <ToggleSwitch x:Name="ShareOnOpenSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                              IsCheckedChanged="OnShareOnOpenChanged" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <TextBlock Classes="footnote" Text="Al abrir AireCast, comparte en la última TV que usaste en cuanto la encuentre." />
+          </StackPanel>
+
+          <StackPanel>
             <TextBlock Text="Diagnóstico" Classes="group" />
             <Border Classes="group">
               <Button Classes="row" Click="OnOpenLog">

@@ -121,7 +121,7 @@ if [ "${1:-}" != "--no-appimage" ]; then
     appdir="$WORK/AireCast.AppDir"
     mkdir -p "$appdir/usr/bin"
     cp -a "$root/opt/airecast/." "$appdir/usr/bin/"
-    sed 's:^Exec=.*:Exec=AireCast.App:' packaging/linux/airecast.desktop > "$appdir/airecast.desktop"
+    sed 's:^Exec=/opt/airecast/AireCast.App:Exec=AireCast.App:' packaging/linux/airecast.desktop > "$appdir/airecast.desktop"
     cp assets/logo-256.png "$appdir/airecast.png"
     printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/AireCast.App" "$@"\n' > "$appdir/AppRun"
     chmod +x "$appdir/AppRun"

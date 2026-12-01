@@ -7,8 +7,12 @@ using AireCast.Core.Mirror;
 
 namespace AireCast.Ui;
 
-/// <summary>La resolución, los fps, el tipo de red y el uso de la GPU elegidos, que se recuerdan en este equipo.</summary>
-internal sealed record AppSettings(string Resolution, int Fps, string Network, bool Hardware, bool Extend)
+/// <summary>
+/// Lo que se recuerda en este equipo: resolución, fps, red, GPU y modo, si se comparte al abrir, y la última
+/// TV en la que se compartió.
+/// </summary>
+internal sealed record AppSettings(string Resolution, int Fps, string Network, bool Hardware, bool Extend,
+    bool ShareOnOpen = false, string? LastDevice = null)
 {
     private static readonly AppSettings Default = new("1080p", 30, NetworkProfile.Normal.Name, true, false);
 
@@ -27,8 +31,11 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
                 && NetworkProfile.Choices.Any(profile => profile.Name == name) ? name : Default.Network;
             bool hardware = !json.RootElement.TryGetProperty("hardware", out JsonElement gpu) || gpu.ValueKind != JsonValueKind.False;
             bool extend = json.RootElement.TryGetProperty("mode", out JsonElement mode) && mode.GetString() == "extend";
+            bool shareOnOpen = json.RootElement.TryGetProperty("shareOnOpen", out JsonElement share) && share.ValueKind == JsonValueKind.True;
+            string? lastDevice = json.RootElement.TryGetProperty("lastDevice", out JsonElement last) ? last.GetString() : null;
             bool valid = VideoOptions.Resolutions.ContainsKey(resolution) && VideoOptions.FpsChoices.Contains(fps);
-            return valid ? new AppSettings(resolution, fps, network, hardware, extend) : Default;
+            return valid ? new AppSettings(resolution, fps, network, hardware, extend, shareOnOpen, lastDevice)
+                : Default with { ShareOnOpen = shareOnOpen, LastDevice = lastDevice };
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException)
         {
@@ -49,6 +56,9 @@ internal sealed record AppSettings(string Resolution, int Fps, string Network, b
             writer.WriteString("network", Network);
             writer.WriteBoolean("hardware", Hardware);
             writer.WriteString("mode", Extend ? "extend" : "mirror");
+            writer.WriteBoolean("shareOnOpen", ShareOnOpen);
+            if (LastDevice is not null)
+                writer.WriteString("lastDevice", LastDevice);
             writer.WriteEndObject();
         }
         catch (IOException)

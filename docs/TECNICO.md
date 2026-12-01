@@ -99,3 +99,7 @@ dotnet run --project AireCast.Cli -c Release -- capture --extend --seconds 20
 Si la Wi-Fi o la TV se caen después de haber empezado a transmitir, AireCast reintenta conectar cada 3 segundos durante unos 2 minutos. Detecta la caída cuando un paquete de vídeo no sale en 6 segundos o la TV no acepta la conexión en 8. La captura se conserva entre reconexiones (también al cambiar la red): no se vuelve a pedir permiso ni se recrea el monitor virtual. Si es la TV la que cierra la conexión (por ejemplo, alguien detiene el duplicado con el mando), no se reconecta.
 
 Si el sistema retira la captura (bloquear la pantalla en GNOME, o el aviso de administrador y el bloqueo en Windows), AireCast la reanuda durante unos 5 minutos; mientras, la TV conserva la última imagen.
+
+## Compartir al abrir
+
+AireCast recuerda la última TV en la que compartiste y la selecciona al abrir. Con **Ajustes → Compartir al abrir**, o desde el acceso directo **Compartir en la última TV** (menú de aplicaciones en Linux, menú Inicio en Windows; equivale a `AireCast.App --compartir`), empieza a compartir en cuanto la encuentra, sin esperar al final de la búsqueda; luego la búsqueda continúa para mostrar las demás TVs. Si esa TV necesita PIN y aún no está emparejada, se pide el PIN en lugar de compartir.

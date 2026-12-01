@@ -7,3 +7,8 @@ Icon=airecast
 Terminal=false
 Categories=AudioVideo;Video;
 StartupWMClass=AireCast.App
+Actions=share-last;
+
+[Desktop Action share-last]
+Name=Compartir en la última TV
+Exec=/opt/airecast/AireCast.App --compartir

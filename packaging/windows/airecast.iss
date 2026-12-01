@@ -1,4 +1,4 @@
-; Instalador de Windows (Inno Setup). Lo compila packaging/windows/build.ps1, que define las rutas y la versión.
+﻿; Instalador de Windows (Inno Setup). Lo compila packaging/windows/build.ps1, que define las rutas y la versión.
 [Setup]
 AppName=AireCast
 AppVersion={#Version}
@@ -33,6 +33,7 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
 Name: "{group}\AireCast"; Filename: "{app}\AireCast.App.exe"
 Name: "{autodesktop}\AireCast"; Filename: "{app}\AireCast.App.exe"; Tasks: desktopicon
+Name: "{group}\Compartir en la última TV"; Filename: "{app}\AireCast.App.exe"; Parameters: "--compartir"
 
 [Run]
 Filename: "{app}\AireCast.App.exe"; Description: "Abrir AireCast"; Flags: nowait postinstall skipifsilent

@@ -20,7 +20,12 @@ public static class AirPlayBrowser
     private static readonly IPAddress MdnsGroup = IPAddress.Parse("224.0.0.251");
     private static readonly TimeSpan QueryInterval = TimeSpan.FromSeconds(1);
 
-    public static async Task<IReadOnlyList<AirPlayDevice>> DiscoverAsync(TimeSpan duration, CancellationToken ct = default)
+    /// <summary>
+    /// Busca receptores durante <paramref name="duration"/>, o menos si aparece uno que cumpla
+    /// <paramref name="stopWhen"/>: así se puede conectar a la TV de siempre sin esperar a toda la búsqueda.
+    /// </summary>
+    public static async Task<IReadOnlyList<AirPlayDevice>> DiscoverAsync(TimeSpan duration, CancellationToken ct = default,
+        Func<AirPlayDevice, bool>? stopWhen = null)
     {
         IPAddress[] interfaces = LocalAddresses();
         using var mdns = OpenMdnsSocket(interfaces);
@@ -53,6 +58,8 @@ public static class AirPlayBrowser
                     }
                 }
                 await Task.Delay(QueryInterval, timeout.Token);
+                if (stopWhen is not null && records.Devices(AirPlay, Raop, Dmap).Any(stopWhen))
+                    timeout.Cancel();
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

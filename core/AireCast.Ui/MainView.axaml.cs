@@ -73,6 +73,12 @@ public partial class MainView : UserControl
     private DeviceRow? _mirrorRow;
     private bool _canExtend;
     private bool _askingPassword;
+
+    /// <summary>La última TV en la que se compartió, para elegirla sola al abrir.</summary>
+    private string? _lastDevice;
+
+    /// <summary>La primera búsqueda tras abrir: la única que puede compartir sola.</summary>
+    private bool _firstScan = true;
     private bool _loadingSettings;
 
     public MainView()
@@ -178,6 +184,8 @@ public partial class MainView : UserControl
         NetworkBox.SelectedItem = NetworkNames[settings.Network];
         HardwareRow.IsVisible = _platform.CanChooseEncoder;
         HardwareSwitch.IsChecked = settings.Hardware;
+        ShareOnOpenSwitch.IsChecked = settings.ShareOnOpen;
+        _lastDevice = settings.LastDevice;
         _extendChosen = settings.Extend;
         ExtendModeButton.IsChecked = settings.Extend;
         MirrorModeButton.IsChecked = !settings.Extend;
@@ -226,6 +234,8 @@ public partial class MainView : UserControl
     private void OnSettingChanged(object? sender, SelectionChangedEventArgs e) => SaveSettings();
 
     private void OnHardwareChanged(object? sender, RoutedEventArgs e) => SaveSettings();
+
+    private void OnShareOnOpenChanged(object? sender, RoutedEventArgs e) => SaveSettings();
 
     /// <summary>
     /// El modo elegido, recordado aparte: al tocar un botón, Avalonia lo marca y avisa antes de desmarcar el
@@ -329,7 +339,8 @@ public partial class MainView : UserControl
     {
         if (_loadingSettings || ResolutionBox.SelectedItem is null || FpsBox.SelectedItem is null || NetworkBox.SelectedItem is null)
             return;
-        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, _extendChosen).Save();
+        new AppSettings(SelectedResolution, SelectedFps, SelectedNetwork, UseHardware, _extendChosen,
+            ShareOnOpenSwitch.IsChecked == true, _lastDevice).Save();
         // En plena transmisión se aplican ya: la imagen sin cortar, la red reconectando.
         if (Mirroring && _live is not null && _mirrorRow is not null)
         {
@@ -359,12 +370,18 @@ public partial class MainView : UserControl
         ScanButton.IsEnabled = false;
         EmptyText.Text = "Asegúrate de que la TV está encendida y en la misma red Wi-Fi.";
         SetStatus("Buscando dispositivos en tu red…");
+        // Al abrir, con «Compartir al abrir» o desde el acceso directo, se busca la última TV y se comparte en
+        // cuanto aparece, sin esperar a que termine la búsqueda. Las demás TVs aparecen después.
+        bool shareNow = _firstScan && _lastDevice is not null && (ShareOnOpenSwitch.IsChecked == true || App.ShareOnStart);
+        bool stoppedEarly = false;
         try
         {
-            string? selected = Selected?.Device.Id;
+            string? selected = Selected?.Device.Id ?? (_firstScan ? _lastDevice : null);
             IReadOnlyList<AirPlayDevice> devices;
             using (_platform.BeginDiscovery())
-                devices = await AirPlayBrowser.DiscoverAsync(ScanTime, _closing.Token);
+                devices = await AirPlayBrowser.DiscoverAsync(ScanTime, _closing.Token,
+                    shareNow ? device => device.Id == _lastDevice : null);
+            stoppedEarly = shareNow && devices.Any(device => device.Id == _lastDevice);
             var rows = devices.Select(device => new DeviceRow(device, CredentialStore.Find(device.Identifiers) is not null)).ToList();
             DeviceList.ItemsSource = rows;
             DeviceList.SelectedItem = rows.FirstOrDefault(row => row.Device.Id == selected);
@@ -379,7 +396,20 @@ public partial class MainView : UserControl
         {
             SetStatus($"No se pudo buscar dispositivos: {ex.Message}");
         }
+        finally
+        {
+            _firstScan = false;
+        }
         ScanButton.IsEnabled = true;
+
+        if (shareNow && Selected is { Ready: true } row && row.Device.Id == _lastDevice && !Mirroring)
+        {
+            Log($"Compartiendo en la última TV: {row.Name}");
+            OnShare(null, new RoutedEventArgs());
+        }
+        // La búsqueda se cortó al encontrar la TV: se completa la lista con el resto.
+        if (stoppedEarly)
+            await ScanAsync();
     }
 
     private async void OnDeviceSelected(object? sender, SelectionChangedEventArgs e)
@@ -543,6 +573,8 @@ public partial class MainView : UserControl
             return;
         }
 
+        _lastDevice = row.Device.Id;
+        SaveSettings();
         _live = new LiveMirror(VideoFor(row), NetworkFor(row));
         _mirrorRow = row;
         ShareButton.IsEnabled = false;
