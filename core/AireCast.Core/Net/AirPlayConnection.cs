@@ -35,12 +35,28 @@ public sealed class AirPlayConnection : IDisposable
     public IPAddress LocalAddress => ((IPEndPoint)_client.Client.LocalEndPoint!).Address;
     public IPAddress RemoteAddress => ((IPEndPoint)_client.Client.RemoteEndPoint!).Address;
 
+    /// <summary>Si la TV no acepta la conexión en este tiempo, se da por apagada o fuera de la red.</summary>
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
+
+    /// <exception cref="ConnectionLostException">La TV no responde o la red no llega hasta ella.</exception>
     public static async Task<AirPlayConnection> ConnectAsync(IPAddress address, int port, CancellationToken ct = default)
     {
         var client = new TcpClient(address.AddressFamily) { NoDelay = true };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ConnectTimeout);
         try
         {
-            await client.ConnectAsync(address, port, ct);
+            await client.ConnectAsync(address, port, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            client.Dispose();
+            throw new ConnectionLostException($"La TV no responde en {address}");
+        }
+        catch (SocketException ex) when (ConnectionLostException.IsLost(ex))
+        {
+            client.Dispose();
+            throw new ConnectionLostException($"No se pudo conectar con la TV: {ex.Message}", ex);
         }
         catch
         {

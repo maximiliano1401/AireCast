@@ -108,6 +108,14 @@ public sealed class PortalScreenSource(VideoOptions requested, string tokenFile,
             static (message, _) => message.GetBodyReader().ReadHandle<SafeFileHandle>()!, null);
 
     /// <summary>
+    /// GNOME retira la captura al bloquear la pantalla: GStreamer ya no encuentra el flujo de PipeWire. Es
+    /// el mismo error que a veces da el arranque mientras el escritorio reordena los monitores.
+    /// </summary>
+    public bool WasInterrupted(string error) => error.Contains("target not found", StringComparison.Ordinal);
+
+    public bool ReopensAfterInterruption => true;
+
+    /// <summary>
     /// Mientras no cambie el modo, se conserva la sesión del portal: el mismo monitor (o el mismo monitor
     /// virtual, con sus ventanas) y sin volver a pedir permiso. Solo se abre otro acceso a PipeWire para el
     /// GStreamer nuevo. Un tamaño distinto se negocia sobre el mismo flujo; si no arranca, la captura se reabre.

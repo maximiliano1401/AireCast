@@ -31,6 +31,11 @@ public sealed class MirrorService : Service
     private const string Channel = "airecast";
     private const int NotificationId = 1;
     private const int StatsSeconds = 10;
+    private const int Reconnects = 40;
+    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(3);
+
+    private VirtualDisplay? _display;
+    private bool _streamed;
 
     /// <summary>Lo que el servicio debe duplicar al arrancar.</summary>
     public static MirrorRequest? Request { get; set; }
@@ -114,7 +119,8 @@ public sealed class MirrorService : Service
     /// </summary>
     private async Task MirrorAsync(MirrorRequest request, MediaProjection projection, CancellationToken ct)
     {
-        VirtualDisplay? display = null;
+        int reconnects = 0;
+        _streamed = false;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -123,25 +129,38 @@ public sealed class MirrorService : Service
                 using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct, networkChanged);
                 try
                 {
-                    display = await ConnectionAsync(request, projection, display, network, connection.Token);
+                    await ConnectionAsync(request, projection, network, () => reconnects = 0, connection.Token);
+                    if (!ct.IsCancellationRequested)
+                        Report(request, "Reconectando para aplicar la red elegida…");
                 }
                 catch (System.OperationCanceledException) when (connection.IsCancellationRequested)
                 {
                 }
-                if (!ct.IsCancellationRequested)
-                    Report(request, "Reconectando para aplicar la red elegida…");
+                catch (Exception ex) when (ConnectionLostException.IsLost(ex) && _streamed && reconnects < Reconnects
+                    && !ct.IsCancellationRequested)
+                {
+                    // La red o la TV se cayeron tras haber empezado: se reconecta con la misma captura.
+                    if (reconnects++ == 0)
+                        Report(request, $"{ex.Message}. Reconectando…");
+                    request.Callbacks.Reconnecting?.Invoke();
+                    await Task.Delay(ReconnectDelay, ct);
+                }
             }
             ct.ThrowIfCancellationRequested();
         }
         finally
         {
-            display?.Release();
+            _display?.Release();
+            _display = null;
         }
     }
 
-    /// <summary>Una conexión con la TV. Devuelve la pantalla virtual para reutilizarla al reconectar.</summary>
-    private async Task<VirtualDisplay?> ConnectionAsync(MirrorRequest request, MediaProjection projection, VirtualDisplay? display,
-        NetworkProfile network, CancellationToken ct)
+    /// <summary>
+    /// Una conexión con la TV. La pantalla virtual se guarda en <see cref="_display"/> para reutilizarla al
+    /// reconectar: Android solo deja crear una por permiso de captura.
+    /// </summary>
+    private async Task ConnectionAsync(MirrorRequest request, MediaProjection projection, NetworkProfile network,
+        Action started, CancellationToken ct)
     {
         AirPlayDevice device = request.Device;
         using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
@@ -160,16 +179,18 @@ public sealed class MirrorService : Service
             using var encoder = new ScreenEncoder(width, height, options.Fps, (int)(options.MaxBitrate * 1_000_000), session, video.Token);
             try
             {
-                if (display is null)
+                if (_display is null)
                 {
-                    display = projection.CreateVirtualDisplay("AireCast", width, height, density,
+                    _display = projection.CreateVirtualDisplay("AireCast", width, height, density,
                         (global::Android.Views.DisplayFlags)VirtualDisplayFlags.AutoMirror, encoder.InputSurface, null, null)!;
                 }
                 else
                 {
-                    display.Resize(width, height, density);
-                    display.Surface = encoder.InputSurface;
+                    _display.Resize(width, height, density);
+                    _display.Surface = encoder.InputSurface;
                 }
+                _streamed = true;
+                started();
                 request.Callbacks.Started?.Invoke();
                 Report(request, $"Duplicando en «{device.Name}» a {width}x{height}, {options.Fps} fps");
 
@@ -187,13 +208,13 @@ public sealed class MirrorService : Service
             finally
             {
                 // La pantalla virtual no debe seguir dibujando en la superficie de un codificador liberado.
-                if (display is not null)
-                    display.Surface = null;
+                if (_display is not null)
+                    _display.Surface = null;
             }
             if (encoder.Failure is { } failure)
                 throw new IOException(failure.Message);
             if (ct.IsCancellationRequested)
-                return display;
+                return;
 
             request.Callbacks.Applying?.Invoke();
             Report(request, "Aplicando los cambios de imagen…");

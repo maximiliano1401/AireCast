@@ -20,6 +20,9 @@ public sealed record MirrorCallbacks
 
     /// <summary>Se llama al empezar a aplicar un cambio de imagen, sin cortar la conexión.</summary>
     public Action? Applying { get; init; }
+
+    /// <summary>Se perdió la conexión con la TV y se está intentando reconectar.</summary>
+    public Action? Reconnecting { get; init; }
 }
 
 /// <summary>Un duplicado completo: captura, conexión, sesión, audio y codificación. Lo usan la consola y la app.</summary>
@@ -30,10 +33,14 @@ public static class MirrorController
     private static readonly TimeSpan CaptureRetryDelay = TimeSpan.FromMilliseconds(700);
     private const int CaptureRetries = 2;
 
-    // Si el sistema interrumpe la captura, se reanuda durante este rato (~1 min): un aviso de administrador
-    // o un bloqueo corto duran más que un arranque.
+    // Si el sistema interrumpe la captura, se reanuda durante unos minutos: un aviso de administrador o un
+    // bloqueo de pantalla duran más que un arranque. Mientras, la TV conserva la última imagen.
     private static readonly TimeSpan CaptureResumeDelay = TimeSpan.FromSeconds(1);
-    private const int CaptureResumes = 60;
+    private const int CaptureResumes = 300;
+
+    /// <summary>Si la red o la TV se caen, se reintenta cada pocos segundos durante unos 2 minutos.</summary>
+    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(3);
+    private const int Reconnects = 40;
 
     /// <summary>
     /// Duplica hasta que se cancela; devuelve los fotogramas enviados. Con <paramref name="network"/>
@@ -48,7 +55,9 @@ public static class MirrorController
 
     /// <summary>
     /// Duplica hasta que se cancela, aplicando los cambios de <paramref name="live"/> sobre la marcha: una
-    /// imagen nueva reinicia la captura sin cortar la conexión; una red nueva reconecta.
+    /// imagen nueva reinicia la captura sin cortar la conexión; una red nueva reconecta. Si la red o la TV se
+    /// caen después de haber empezado, reconecta solo durante un rato. La captura sobrevive a las
+    /// reconexiones: no se vuelve a pedir permiso ni se recrea el monitor virtual.
     /// </summary>
     /// <exception cref="IOException">Falló la red, la TV o el codificador.</exception>
     /// <exception cref="PairingException">La TV rechazó las credenciales.</exception>
@@ -57,31 +66,85 @@ public static class MirrorController
         CancellationToken ct = default)
     {
         long frames = 0;
-        while (!ct.IsCancellationRequested)
+        bool streamed = false;
+        int reconnects = 0;
+        var tracked = callbacks with
         {
-            var (network, networkChanged) = live.CurrentNetwork();
-            using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct, networkChanged);
-            frames += await RunConnectionAsync(device, credentials, live, network, createSource, ffmpeg, callbacks, withAudio, connection.Token);
-            if (!ct.IsCancellationRequested)
-                callbacks.Log?.Invoke("Reconectando para aplicar la red elegida…");
+            Started = () =>
+            {
+                streamed = true;
+                reconnects = 0;
+                callbacks.Started?.Invoke();
+            },
+        };
+        var capture = new CaptureHolder();
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var (network, networkChanged) = live.CurrentNetwork();
+                using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct, networkChanged);
+                try
+                {
+                    frames += await RunConnectionAsync(device, credentials, live, network, capture, createSource, ffmpeg,
+                        tracked, withAudio, connection.Token);
+                    if (!ct.IsCancellationRequested)
+                        callbacks.Log?.Invoke("Reconectando para aplicar la red elegida…");
+                }
+                catch (Exception ex) when (ConnectionLostException.IsLost(ex) && streamed && reconnects < Reconnects
+                    && !ct.IsCancellationRequested)
+                {
+                    // Solo si ya se estaba transmitiendo: un fallo al conectar la primera vez se muestra tal cual.
+                    if (reconnects++ == 0)
+                        callbacks.Log?.Invoke($"{ex.Message.Split('\n')[0]}. Reconectando…");
+                    callbacks.Reconnecting?.Invoke();
+                    await Task.Delay(ReconnectDelay, ct);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Detenido mientras se esperaba para reconectar.
+        }
+        finally
+        {
+            if (capture.Source is not null)
+                await capture.Source.DisposeAsync();
         }
         return frames;
     }
 
+    /// <summary>La captura en curso, compartida entre conexiones para conservarla al reconectar.</summary>
+    private sealed class CaptureHolder
+    {
+        public IScreenSource? Source { get; set; }
+    }
+
     /// <summary>Una conexión con la TV: se cierra al cancelarse, por ejemplo porque cambió la red.</summary>
     private static async Task<long> RunConnectionAsync(AirPlayDevice device, Credentials? credentials, LiveMirror live,
-        NetworkProfile network, Func<VideoOptions, IScreenSource> createSource, string ffmpeg, MirrorCallbacks callbacks,
-        bool withAudio, CancellationToken ct)
+        NetworkProfile network, CaptureHolder capture, Func<VideoOptions, IScreenSource> createSource, string ffmpeg,
+        MirrorCallbacks callbacks, bool withAudio, CancellationToken ct)
     {
         var (options, videoChanged) = live.CurrentVideo();
-        IScreenSource source = OpenableSource(device, options, createSource);
         long frames = 0;
+
+        // Una captura nueva se abre antes de conectar (en Wayland el escritorio puede pedir permiso y la TV no
+        // debe esperar), salvo la que cambia el escritorio sin preguntar. Al reconectar se reutiliza la que había.
+        bool openAfterSession = false;
+        if (!await TryReuseAsync(capture.Source, options, ct))
+        {
+            if (capture.Source is not null)
+                await capture.Source.DisposeAsync();
+            capture.Source = null;
+            IScreenSource created = OpenableSource(device, options, createSource);
+            capture.Source = created;
+            openAfterSession = created.OpensAfterSession;
+            if (!openAfterSession)
+                await created.OpenAsync(ct);
+        }
+        IScreenSource source = capture.Source!;
         try
         {
-            // Primero la captura: en Wayland el escritorio puede pedir permiso, y la TV no debe esperar.
-            if (!source.OpensAfterSession)
-                await source.OpenAsync(ct);
-
             callbacks.Log?.Invoke($"Conectando con «{device.Name}»…");
             using AirPlayConnection connection = await AirPlayConnection.ConnectAsync(device.Address, device.Port, ct);
             var client = new AirPlayClient(connection) { AskCode = callbacks.AskCode };
@@ -92,12 +155,12 @@ public static class MirrorController
             await using MirrorSession session = await MirrorSession.StartAsync(client, pcm, network: network, ct: ct);
             callbacks.Log?.Invoke("Sesión abierta con la TV");
             // El monitor virtual de Windows, ahora: la TV ya ha aceptado y, si pedía un código, ya está puesto.
-            if (source.OpensAfterSession)
+            if (openAfterSession)
             {
                 callbacks.Log?.Invoke("Preparando la pantalla ampliada…");
                 await source.OpenAsync(ct);
             }
-            await using AudioCapture? capture = await StartAudioAsync(session, pcm, callbacks, ct);
+            await using AudioCapture? audio = await StartAudioAsync(session, pcm, callbacks, ct);
             if (network is { AudioMarginMs: > 0 })
                 callbacks.Log?.Invoke(DescribeNetwork(device, session));
 
@@ -116,19 +179,21 @@ public static class MirrorController
                     frames += await VideoEncoder.RunAsync(encoder, session,
                         sent => callbacks.Log?.Invoke($"{sent} fotogramas enviados"), source.Options.Fps * 2, video.Token);
                 }
-                catch (IOException ex) when (!ct.IsCancellationRequested)
+                catch (IOException ex) when (!ct.IsCancellationRequested && ex is not ConnectionLostException)
                 {
                     // Tras un rato funcionando, una interrupción nueva vuelve a tener todos sus intentos.
                     if (started.Elapsed >= CaptureStartWindow)
                         retries = resumes = 0;
 
-                    // El sistema ha quitado el acceso a la pantalla: se reanuda con la misma captura, así que
-                    // el monitor virtual y sus ventanas siguen ahí. Mientras dura, el error puede ser otro.
+                    // El sistema ha quitado el acceso a la pantalla (bloqueo, aviso de administrador…): se reanuda
+                    // durante un rato. Mientras dura, el error puede ser otro.
                     if ((resumes > 0 || source.WasInterrupted(ex.Message)) && resumes < CaptureResumes)
                     {
                         if (resumes++ == 0)
                             callbacks.Log?.Invoke($"El sistema interrumpió la captura ({ex.Message.Split('\n')[0].Trim()}); reanudando…");
                         await Task.Delay(CaptureResumeDelay, ct);
+                        if (source.ReopensAfterInterruption)
+                            source = await ReopenAsync(device, options, capture, createSource, ct) ?? source;
                         continue;
                     }
 
@@ -141,7 +206,9 @@ public static class MirrorController
                     callbacks.Log?.Invoke($"La captura no arrancó ({ex.Message.Split('\n')[0]}); reintentando…");
                     await Task.Delay(CaptureRetryDelay, ct);
                     await source.DisposeAsync();
+                    capture.Source = null;
                     source = OpenableSource(device, options, createSource);
+                    capture.Source = source;
                     await source.OpenAsync(ct);
                     continue;
                 }
@@ -158,7 +225,9 @@ public static class MirrorController
                 if (!await source.TryReuseAsync(options, ct))
                 {
                     await source.DisposeAsync();
+                    capture.Source = null;
                     source = OpenableSource(device, options, createSource);
+                    capture.Source = source;
                     await source.OpenAsync(ct);
                 }
             }
@@ -167,13 +236,50 @@ public static class MirrorController
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Detenido o reconectando: se cierra la sesión con normalidad.
-        }
-        finally
-        {
-            await source.DisposeAsync();
+            // Detenido o reconectando: se cierra la sesión con normalidad. La captura sigue en capture.Source.
         }
         return frames;
+    }
+
+    /// <summary>Reutiliza la captura anterior si existe y aún sirve; si su sesión ya no existe, false.</summary>
+    private static async Task<bool> TryReuseAsync(IScreenSource? source, VideoOptions options, CancellationToken ct)
+    {
+        if (source is null)
+            return false;
+        try
+        {
+            return await source.TryReuseAsync(options, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Tras una interrupción que cierra la captura (el bloqueo de pantalla en GNOME), intenta recuperarla: primero
+    /// con la misma sesión y, si ya no existe, con una nueva. Mientras dura la interrupción puede fallar: entonces
+    /// devuelve null y se vuelve a intentar.
+    /// </summary>
+    private static async Task<IScreenSource?> ReopenAsync(AirPlayDevice device, VideoOptions options, CaptureHolder capture,
+        Func<VideoOptions, IScreenSource> createSource, CancellationToken ct)
+    {
+        if (await TryReuseAsync(capture.Source, options, ct))
+            return capture.Source;
+        try
+        {
+            if (capture.Source is not null)
+                await capture.Source.DisposeAsync();
+            capture.Source = null;
+            IScreenSource reopened = OpenableSource(device, options, createSource);
+            capture.Source = reopened;
+            await reopened.OpenAsync(ct);
+            return reopened;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && ex is not ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <exception cref="ArgumentException">Un Apple TV antiguo no admite esa resolución.</exception>

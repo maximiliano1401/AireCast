@@ -32,6 +32,12 @@ public interface IScreenSource : IAsyncDisposable
     bool WasInterrupted(string error) => false;
 
     /// <summary>
+    /// Si tras una interrupción hay que volver a abrir la captura (la de GNOME desaparece al bloquear la
+    /// pantalla) en vez de solo volver a lanzar el codificador.
+    /// </summary>
+    bool ReopensAfterInterruption => false;
+
+    /// <summary>
     /// Adapta esta captura a otros ajustes sin cerrarla, si puede: así un cambio de fps o de GPU no vuelve a
     /// pedir permiso ni crea otro monitor virtual. Devuelve false si hay que abrir una captura nueva.
     /// </summary>

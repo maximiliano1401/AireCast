@@ -566,6 +566,7 @@ public partial class MainView : UserControl
                 Started = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text =
                     live.CurrentVideo().Options.Extend ? $"Pantalla ampliada en {row.Name}" : $"Compartiendo en {row.Name}"),
                 Applying = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Aplicando cambios en {row.Name}…"),
+                Reconnecting = () => Dispatcher.UIThread.Post(() => NowPlayingTarget.Text = $"Reconectando con {row.Name}…"),
             };
             await Task.Run(() => _platform.MirrorAsync(row.Device, credentials, live, callbacks, stop.Token));
             result = "La transmisión ha terminado.";

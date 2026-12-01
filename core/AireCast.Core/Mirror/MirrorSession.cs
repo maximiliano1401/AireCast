@@ -56,6 +56,7 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
     private static readonly string[] TimestampNames = ["SubSu", "BePxT", "AfPxT", "BefEn", "EmEnc"];
     private static readonly TimeSpan FeedbackInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(6);
 
     private readonly AirPlayClient _client;
     private readonly TimingServer _timing;
@@ -394,12 +395,25 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
     }
 
     /// <summary>Cada paquete se escribe entero: el pulso nunca queda en medio de un fotograma.</summary>
+    /// <exception cref="ConnectionLostException">La TV dejó de aceptar datos: la red o la TV se cayeron.</exception>
     private async Task WritePacketAsync(byte[] packet, CancellationToken ct)
     {
         await _writing.WaitAsync(ct);
+        // Con la TV o la Wi-Fi caídas, TCP reintenta durante minutos sin dar error: si un paquete no sale en
+        // este tiempo, se da por perdida la conexión para poder reconectar.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(WriteTimeout);
         try
         {
-            await _stream!.WriteAsync(packet, ct);
+            await _stream!.WriteAsync(packet, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ConnectionLostException("La TV dejó de responder");
+        }
+        catch (IOException ex) when (ConnectionLostException.IsLost(ex))
+        {
+            throw new ConnectionLostException($"Se perdió la conexión con la TV: {ex.Message}", ex);
         }
         finally
         {
