@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=AireCast
-Comment=Duplica tu pantalla en televisores AirPlay
+Comment=Mirror your screen to AirPlay TVs
+Comment[es]=Duplica tu pantalla en televisores AirPlay
+Comment[zh_CN]=将屏幕投到 AirPlay 电视
 Exec=/opt/airecast/AireCast.App
 Icon=airecast
 Terminal=false
@@ -10,5 +12,7 @@ StartupWMClass=AireCast.App
 Actions=share-last;
 
 [Desktop Action share-last]
-Name=Compartir en la última TV
+Name=Share to last TV
+Name[es]=Compartir en la última TV
+Name[zh_CN]=共享到上次使用的电视
 Exec=/opt/airecast/AireCast.App --compartir
