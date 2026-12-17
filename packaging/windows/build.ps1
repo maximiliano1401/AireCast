@@ -19,10 +19,14 @@ if ($LASTEXITCODE) { throw "No se pudo compilar la app" }
 Remove-Item (Join-Path $stage "*.pdb") -ErrorAction SilentlyContinue
 if (-not (Test-Path (Join-Path $stage "audiocap.exe"))) { throw "Falta audiocap.exe: sin él la TV recibe silencio" }
 
-# FFmpeg GPL con libx264, con su licencia.
+# FFmpeg GPL con libx264, con su licencia. Es el de gyan.dev, desde su copia oficial en GitHub: la web
+# devuelve 503 a ratos. Con versión y huella fijas, cada release lleva exactamente el FFmpeg probado.
+$ffmpegVersion = "9.1"
+$ffmpegSha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
 $unzipped = Join-Path $env:TEMP "airecast-ffmpeg"
-Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/$ffmpegVersion/ffmpeg-$ffmpegVersion-essentials_build.zip" -OutFile $zip
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ffmpegSha256) { throw "La descarga de FFmpeg no coincide con su huella: vuelve a intentarlo" }
 Remove-Item $unzipped -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive $zip $unzipped
 $ffmpeg = Get-ChildItem $unzipped -Recurse -Filter ffmpeg.exe | Select-Object -First 1
