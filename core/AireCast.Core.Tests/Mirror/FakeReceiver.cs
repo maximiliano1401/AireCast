@@ -45,6 +45,9 @@ public sealed class FakeReceiver : IAsyncDisposable
     public Dictionary<string, object?>? SessionSetup { get; private set; }
     public Dictionary<string, object?>? VideoStream { get; private set; }
 
+    /// <summary>Si se pone, GET /info lista estos formatos de audio (supportedAudioFormatsExtended), como una TV real.</summary>
+    public List<long>? SupportedAudioFormats { get; set; }
+
     /// <summary>El flujo de audio que pidió el emisor (con su margen, latencyMin y latencyMax), si pidió alguno.</summary>
     public Dictionary<string, object?>? AudioStream { get; private set; }
 
@@ -103,6 +106,11 @@ public sealed class FakeReceiver : IAsyncDisposable
         {
             var tlv = Tlv8.Read(body);
             return tlv[Tlv8.SeqNo][0] == 1 ? (Response("HTTP/1.1", cseq, Message2(tlv[Tlv8.PublicKey])), false) : (Response("HTTP/1.1", cseq, Message4(tlv)), true);
+        }
+        if (method == "GET" && line.Contains("/info", StringComparison.Ordinal) && SupportedAudioFormats is { } formats)
+        {
+            var list = formats.Select(format => (object?)format).ToList();
+            return (Plist(cseq, new() { ["supportedAudioFormatsExtended"] = new Dictionary<string, object?> { ["audioStream"] = list } }), false);
         }
         if (method == "SETUP")
         {

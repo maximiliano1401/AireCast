@@ -21,8 +21,11 @@ public static class AudioClock
     public static ulong NtpFromSamples(ulong samples) => (samples << 16) / AudioFormat.Rate << 16;
 }
 
-/// <summary>AirPlay 2: PCM cifrado con ChaCha20-Poly1305 con la clave que enviamos en el SETUP.</summary>
-public sealed class ModernAudioPacketizer(byte[] key, uint ssrc) : IAudioPacketizer
+/// <summary>
+/// AirPlay 2: PCM, o con <paramref name="alac"/> ALAC sin comprimir, cifrado con ChaCha20-Poly1305 con la
+/// clave que enviamos en el SETUP.
+/// </summary>
+public sealed class ModernAudioPacketizer(byte[] key, uint ssrc, bool alac = false) : IAudioPacketizer
 {
     private ulong _counter;
 
@@ -35,7 +38,7 @@ public sealed class ModernAudioPacketizer(byte[] key, uint ssrc) : IAudioPacketi
         BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), rtpTime);
         BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(8), ssrc);
         byte[] nonce = PairCrypto.CounterNonce(_counter++);
-        byte[] payload = PairCrypto.Seal(key, nonce, pcm, header[4..12]);
+        byte[] payload = PairCrypto.Seal(key, nonce, alac ? LegacyAudioPacketizer.AlacVerbatim(pcm) : pcm, header[4..12]);
         return [.. header, .. payload, .. nonce.AsSpan(4)]; // el nonce va al final del paquete
     }
 
