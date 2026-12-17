@@ -94,6 +94,27 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
     /// <summary>Si la TV aceptó el flujo de audio.</summary>
     public bool HasAudio => _audio is not null;
 
+    /// <summary>Lo que la TV contestó sobre el audio (puertos, márgenes…), para el registro.</summary>
+    public string? AudioDetails { get; private set; }
+
+    /// <summary>El formato con el que se envía el audio, para el registro.</summary>
+    public string? AudioFormatName { get; private set; }
+
+    /// <summary>
+    /// Los formatos de audio que la TV dice admitir. Si no contesta, o no lo explica, null: se usa el de siempre.
+    /// </summary>
+    private async Task<IReadOnlyList<int>?> ReceiverAudioFormatsAsync(CancellationToken ct)
+    {
+        try
+        {
+            return (await _client.GetInfoAsync(ct)).AudioFormats;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>El margen con el que sale el audio, o null si no hay audio.</summary>
     public TimeSpan? AudioLatency => _audio?.Latency;
 
@@ -180,6 +201,7 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
     {
         byte[] key = RandomNumberGenerator.GetBytes(32);
         uint ssrc = (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue);
+        AudioEncoding encoding = AudioEncoding.Choose(await ReceiverAudioFormatsAsync(ct));
         Socket control = Ports.BindUdp(_client.Connection.LocalAddress);
         try
         {
@@ -190,8 +212,8 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
                     new Dictionary<string, object?>
                     {
                         ["type"] = AudioStreamType,
-                        ["ct"] = 1L, // PCM sin comprimir (16 bits big-endian)
-                        ["audioFormat"] = 0x800L, // PCM 44100/16/2
+                        ["ct"] = encoding.Compression, // 1: PCM sin comprimir (16 bits big-endian); 2: ALAC
+                        ["audioFormat"] = encoding.Format, // 44100/16/2
                         ["audioMode"] = "default",
                         ["spf"] = (long)AudioFormat.SamplesPerPacket,
                         ["sr"] = (long)AudioFormat.Rate,
@@ -219,7 +241,8 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
             // tarde, retrasado lo mismo. Con la red normal el margen no cambia y el retraso es cero.
             int latency = _network.AudioLatency(normalLatency);
             _videoDelay = _network.VideoDelay(normalLatency);
-            _audio = NewAudioStream(control, dataPort, stream, new ModernAudioPacketizer(key, ssrc), latency);
+            _audio = NewAudioStream(control, dataPort, stream, new ModernAudioPacketizer(key, ssrc, encoding.IsAlac), latency);
+            AudioFormatName = encoding.Name;
         }
         catch (IOException)
         {
@@ -277,7 +300,10 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
             }, ct);
 
             if (_pcm is not null && StreamOfType(session, AudioStreamType) is { } stream && stream.GetValueOrDefault("dataPort") is long audioPort)
+            {
                 _audio = NewAudioStream(control, audioPort, stream, new LegacyAudioPacketizer(key, iv), audioLatency);
+                AudioFormatName = AudioEncoding.Alac.Name;
+            }
             else
                 control.Dispose();
 
@@ -341,10 +367,15 @@ public sealed class MirrorSession : IVideoSink, IAsyncDisposable
 
     private IPAddress RemoteAddress => _client.Connection.RemoteAddress;
 
-    private AudioStream NewAudioStream(Socket control, long dataPort, Dictionary<string, object?> stream, IAudioPacketizer packetizer, int latency) =>
-        new(control, new IPEndPoint(RemoteAddress, (int)dataPort),
+    private AudioStream NewAudioStream(Socket control, long dataPort, Dictionary<string, object?> stream, IAudioPacketizer packetizer, int latency)
+    {
+        // Solo valores sencillos: nada de claves.
+        AudioDetails = string.Join(", ", stream.Where(entry => entry.Value is long or bool or string)
+            .Select(entry => string.Create(CultureInfo.InvariantCulture, $"{entry.Key}={entry.Value}")));
+        return new(control, new IPEndPoint(RemoteAddress, (int)dataPort),
             stream.GetValueOrDefault("controlPort") is long port ? new IPEndPoint(RemoteAddress, (int)port) : null,
             packetizer, _pcm!, latency);
+    }
 
     private static List<object?> TimestampInfo() =>
         TimestampNames.Select(name => (object?)new Dictionary<string, object?> { ["name"] = name }).ToList();

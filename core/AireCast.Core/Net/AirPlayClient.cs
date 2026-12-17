@@ -16,6 +16,12 @@ public sealed record ReceiverDisplay(int Width, int Height, int MaxWidth, int Ma
 /// <summary>Lo que el receptor dice de sí mismo en GET /info.</summary>
 public sealed record ReceiverInfo(string? Name, string? Model, string? SourceVersion, IReadOnlyList<ReceiverDisplay> Displays)
 {
+    /// <summary>
+    /// Las posiciones de los formatos de audio que admite para el audio en directo (supportedAudioFormatsExtended),
+    /// o null si el receptor no los lista.
+    /// </summary>
+    public IReadOnlyList<int>? AudioFormats { get; init; }
+
     public static ReceiverInfo Parse(Dictionary<string, object?> info)
     {
         var displays = new List<ReceiverDisplay>();
@@ -29,8 +35,12 @@ public sealed record ReceiverInfo(string? Name, string? Model, string? SourceVer
                     Get("widthPixelsMax"), Get("heightPixelsMax"), Get("maxFPS")));
             }
         }
+        IReadOnlyList<int>? audioFormats = (info.GetValueOrDefault("supportedAudioFormatsExtended") as Dictionary<string, object?>)
+            ?.GetValueOrDefault("audioStream") is List<object?> formats
+            ? formats.OfType<long>().Select(position => (int)position).ToList()
+            : null;
         return new ReceiverInfo(info.GetValueOrDefault("name") as string, info.GetValueOrDefault("model") as string,
-            info.GetValueOrDefault("sourceVersion") as string, displays);
+            info.GetValueOrDefault("sourceVersion") as string, displays) { AudioFormats = audioFormats };
     }
 }
 

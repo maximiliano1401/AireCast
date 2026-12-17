@@ -85,6 +85,41 @@ public class MirrorSessionTests
         Assert.InRange(Milliseconds(receiver.FrameTimes.First(), sentAt), 0, 60);
     }
 
+    [Theory]
+    [InlineData(null, 1L, 0x800L)]                // la TV no lista formatos: PCM, como siempre
+    [InlineData(new[] { 11L, 18L }, 1L, 0x800L)]  // admite PCM: PCM
+    [InlineData(new[] { 18L, 22L }, 2L, 0x40000L)] // la TCL: sin PCM y con ALAC, se envía ALAC
+    [InlineData(new[] { 22L }, 1L, 0x800L)]       // sin ninguno de los dos: lo de siempre
+    public async Task TheAudioFormatFollowsWhatTheTvSaysItSupports(long[]? supported, long compression, long format)
+    {
+        await using var receiver = new FakeReceiver { SupportedAudioFormats = supported?.ToList() };
+        receiver.Start();
+        var (connection, client) = await ConnectAsync(receiver);
+        using (connection)
+        {
+            await using MirrorSession session = await MirrorSession.StartAsync(client, new PcmBuffer());
+
+            Assert.True(session.HasAudio);
+            Assert.Equal(compression == 2 ? "ALAC 44100/16/2" : "PCM 44100/16/2", session.AudioFormatName);
+        }
+
+        Assert.Equal(compression, receiver.AudioStream!["ct"]);
+        Assert.Equal(format, receiver.AudioStream["audioFormat"]);
+    }
+
+    [Fact]
+    public void AlacPacketsAreLargerThanPcmByTheirHeaderAndNeverBreakTheMtu()
+    {
+        byte[] pcm = new byte[AudioFormat.PacketBytes];
+        byte[] key = new byte[32];
+
+        int pcmPacket = new ModernAudioPacketizer(key, 1).Packet(pcm, 1, 0, false).Length;
+        int alacPacket = new ModernAudioPacketizer(key, 1, alac: true).Packet(pcm, 1, 0, false).Length;
+
+        Assert.Equal(pcmPacket + LegacyAudioPacketizer.AlacVerbatim(pcm).Length - pcm.Length, alacPacket);
+        Assert.True(alacPacket + 28 <= 1500); // cabe en un paquete UDP de Ethernet, sin fragmentar
+    }
+
     [Fact]
     public async Task UnstableNetworkGivesTheAudioMoreMarginAndDelaysTheVideoTheSame()
     {

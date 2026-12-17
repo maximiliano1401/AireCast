@@ -152,6 +152,32 @@ public class VideoOptionsTests
     }
 
     [Fact]
+    public void TheAudioLevelSeparatesSilenceFromSound()
+    {
+        var pcm = new AireCast.Core.Audio.PcmBuffer();
+        pcm.Write(new byte[1000]);
+        Assert.Equal(0, pcm.TakePeak());
+
+        pcm.Write([0x00, 0x00, 0x34, 0x12, 0x00, 0x00]); // la muestra más alta: 0x1234
+        Assert.Equal(0x1234, pcm.TakePeak());
+        Assert.Equal(0, pcm.TakePeak()); // se reinicia al preguntar
+    }
+
+    [Fact]
+    public void TheAudioReporterOnlySpeaksWhenSomethingChanges()
+    {
+        var reporter = new AireCast.Core.Audio.AudioLevelReporter();
+
+        Assert.Equal(AireCast.Core.Audio.AudioLevel.Silent, reporter.Step(0)); // lo primero que ve, aunque sea silencio
+        Assert.Null(reporter.Step(0));
+        Assert.Equal(AireCast.Core.Audio.AudioLevel.Sound, reporter.Step(5000));
+        Assert.Null(reporter.Step(5000));
+        Assert.Null(reporter.Step(0));                                         // una pausa corta no avisa
+        Assert.Null(reporter.Step(0));
+        Assert.Equal(AireCast.Core.Audio.AudioLevel.Silent, reporter.Step(0)); // la tercera seguida, sí
+    }
+
+    [Fact]
     public void ReadsPrimaryMonitor()
     {
         const string Xrandr = "HDMI-1 connected 1920x1080+1366+0 (normal)\neDP-1 connected primary 1366x768+0+0 (normal)\n";

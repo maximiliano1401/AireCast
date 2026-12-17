@@ -144,6 +144,7 @@ public static class MirrorController
                 await created.OpenAsync(ct);
         }
         IScreenSource source = capture.Source!;
+        CancellationTokenSource? level = null;
         try
         {
             callbacks.Log?.Invoke(Texts.Format("mirror.connecting", device.Name));
@@ -162,6 +163,17 @@ public static class MirrorController
                 await source.OpenAsync(ct);
             }
             await using AudioCapture? audio = await StartAudioAsync(session, pcm, callbacks, ct);
+            if (session.AudioDetails is { } audioDetails)
+            {
+                callbacks.Log?.Invoke(Texts.Format(device.UsesHomeKit ? "audio.receiverModern" : "audio.receiverLegacy", device.Model));
+                callbacks.Log?.Invoke(Texts.Format("audio.accepted", audioDetails));
+                callbacks.Log?.Invoke(Texts.Format("audio.format", session.AudioFormatName));
+            }
+            if (audio is not null && pcm is not null && callbacks.Log is { } log)
+            {
+                level = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                _ = AudioLevelReporter.RunAsync(pcm, log, level.Token);
+            }
             if (network is { AudioMarginMs: > 0 })
                 callbacks.Log?.Invoke(DescribeNetwork(device, session));
 
@@ -238,6 +250,11 @@ public static class MirrorController
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Detenido o reconectando: se cierra la sesión con normalidad. La captura sigue en capture.Source.
+        }
+        finally
+        {
+            level?.Cancel();
+            level?.Dispose();
         }
         return frames;
     }
